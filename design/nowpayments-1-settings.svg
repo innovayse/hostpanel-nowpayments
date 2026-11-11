@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" role="img">
+<title>NOWPayments settings</title>
+<rect width="1600" height="1000" fill="#eef1fb"/>
+<rect x="0" y="0" width="1600" height="110" rx="0" fill="#101a4d"/>
+<text x="60" y="70" font-family="Segoe UI, Arial, sans-serif" font-size="40" font-weight="700" fill="#ffffff" text-anchor="start">Integrations / NOWPayments</text>
+<rect x="120" y="160" width="1360" height="780" rx="18" fill="#f8f9fe" stroke="#d5daee" stroke-width="2"/>
+<text x="170" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="44" font-weight="700" fill="#1b2238" text-anchor="start">Settings</text>
+<text x="170" y="300" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#475069" text-anchor="start">API key</text>
+<rect x="170" y="314" width="900" height="64" rx="10" fill="#ffffff" stroke="#c9cfe0" stroke-width="2"/>
+<text x="192" y="358" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#1b2238" text-anchor="start">************************</text>
+<text x="170" y="440" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#475069" text-anchor="start">IPN secret</text>
+<rect x="170" y="454" width="900" height="64" rx="10" fill="#ffffff" stroke="#c9cfe0" stroke-width="2"/>
+<text x="192" y="498" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#1b2238" text-anchor="start">************************</text>
+<text x="170" y="580" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#475069" text-anchor="start">Currency</text>
+<rect x="170" y="594" width="900" height="64" rx="10" fill="#ffffff" stroke="#c9cfe0" stroke-width="2"/>
+<text x="192" y="638" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#1b2238" text-anchor="start">USD</text>
+<text x="170" y="740" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#475069" text-anchor="start">Sandbox</text>
+<rect x="170" y="760" width="110" height="56" rx="28" fill="#3d5afe"/>
+<circle cx="252" cy="788" r="22" fill="#ffffff"/>
+<text x="310" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#1b2238" text-anchor="start">On: test environment, no real coins move</text>
+<rect x="1180" y="840" width="240" height="70" rx="12" fill="#3d5afe"/>
+<text x="1300" y="886" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="700" fill="#ffffff" text-anchor="middle">Save</text>
+</svg>

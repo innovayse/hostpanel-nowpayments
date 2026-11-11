@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" role="img">
+<title>NOWPayments invoice payment</title>
+<rect width="1600" height="1000" fill="#eef1fb"/>
+<rect x="0" y="0" width="1600" height="110" rx="0" fill="#101a4d"/>
+<text x="60" y="70" font-family="Segoe UI, Arial, sans-serif" font-size="40" font-weight="700" fill="#ffffff" text-anchor="start">Invoice INV-1001</text>
+<rect x="120" y="160" width="1360" height="780" rx="18" fill="#f8f9fe" stroke="#d5daee" stroke-width="2"/>
+<text x="170" y="245" font-family="Segoe UI, Arial, sans-serif" font-size="40" font-weight="700" fill="#1b2238" text-anchor="start">Hosting plan, 1 month</text>
+<text x="170" y="320" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#475069" text-anchor="start">Total due</text>
+<text x="1430" y="320" font-family="Segoe UI, Arial, sans-serif" font-size="40" font-weight="700" fill="#1b2238" text-anchor="end">10.50 USD</text>
+<rect x="170" y="360" width="1260" height="3" rx="0" fill="#d5daee"/>
+<text x="170" y="450" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#475069" text-anchor="start">Payment method</text>
+<rect x="170" y="480" width="1260" height="120" rx="14" fill="#ffffff" stroke="#3d5afe" stroke-width="2"/>
+<circle cx="250" cy="540" r="36" fill="#3d5afe"/>
+<circle cx="250" cy="540" r="25" fill="#3d5afe" stroke="#ffffff" stroke-width="4"/>
+<text x="250" y="550" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="700" fill="#ffffff" text-anchor="middle">N</text>
+<text x="320" y="530" font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="700" fill="#1b2238" text-anchor="start">Pay with crypto</text>
+<text x="320" y="575" font-family="Segoe UI, Arial, sans-serif" font-size="26" fill="#475069" text-anchor="start">You choose the coin on the next page</text>
+<rect x="170" y="700" width="520" height="90" rx="14" fill="#3d5afe"/>
+<text x="430" y="760" font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="700" fill="#ffffff" text-anchor="middle">Continue to payment</text>
+<text x="170" y="870" font-family="Segoe UI, Arial, sans-serif" font-size="26" fill="#475069" text-anchor="start">The invoice is marked paid once the payment is confirmed.</text>
+</svg>
