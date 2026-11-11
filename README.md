@@ -1,0 +1,163 @@
+# Hostpanel NOWPayments plugin
+
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+A crypto payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse.
+Clients pay an invoice on NOWPayments' hosted invoice page in the coin of their choice; NOWPayments reports the payment to
+the panel with a signed IPN notification, which the plugin verifies before it trusts anything in it. It is an external
+plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
+
+- Plugin id: `nowpayments`, type `Payment`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## What it does
+
+| Host operation | NOWPayments API | Notes |
+|---|---|---|
+| Start a payment | `POST /v1/invoice` | Price in the configured fiat currency, the host's order number as `order_id`, the return address as success, cancel and partially paid address, and the panel's callback address as `ipn_callback_url`. The payer is redirected to the `invoice_url`; only an `https` address on `nowpayments.io` is ever returned to the host. The gateway order id is the order number. NOWPayments has no idempotency key for invoices, so a retried start creates another invoice for the same order; the payments of both report under the same order number. |
+| Read the status | none for a settled order, `GET /v1/payment/{id}` for an open one | The status comes from the verified notifications kept in the plugin store. A payment that is not final yet (waiting, confirming, confirmed, sending, partially paid) is also asked about at NOWPayments, so a notification that never arrived does not strand it. An outage on that call is raised so the host asks again. |
+| Receive an IPN | none | See "IPN notifications" below. |
+| Refund | not implemented | See "Refunds". |
+
+Status mapping to the SDK:
+
+| NOWPayments status | State |
+|---|---|
+| `finished` | **Paid**, with the payment id as transaction id and the invoiced amount and currency, which the host compares with the invoice. A finished payment whose amount or currency cannot be read stays pending. |
+| `waiting`, `confirming`, `confirmed`, `sending` | Pending |
+| `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. |
+| `failed`, `expired`, `refunded` | Declined |
+| anything else | Pending: an unknown status can never count as paid |
+
+Amounts: the host's minor units are converted with the currency's ISO 4217 exponent into the decimal `price_amount`. The
+payer pays in crypto, but the invoice, the paid amount the host checks and the numeric currency code are all in the fiat
+currency.
+
+## Settings
+
+Configured on the Integrations page after installing the plugin.
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `api_key` | secret | yes | API key of the NOWPayments account. Stored encrypted by the host and never logged. |
+| `ipn_secret` | secret | yes | IPN secret key generated in the NOWPayments dashboard. Stored encrypted by the host and never logged. |
+| `sandbox` | boolean, default `true` | no | On sends every call to the sandbox environment and moves no real coins. An empty value means sandbox; any value other than `true` or `false` is refused, so a typo cannot reach live coins. |
+| `currency` | select (23 fiat currencies) | yes | The one fiat currency invoices are priced in. The host offers NOWPayments only for invoices in this currency. |
+
+Use sandbox keys while the switch is on and live keys with it off; NOWPayments issues separate accounts for each.
+
+## IPN notifications
+
+The plugin declares one callback route in `plugin.json` (`api.callbacks`, with the `endpoints` capability) and receives it
+through `IPluginEndpoints`. Every invoice carries the callback address, built on the origin of the payer's return address
+(the plugin assumes the panel API is served from the same origin as the return address):
+
+```text
+https://<your panel>/api/plugins/nowpayments/callback/webhook
+```
+
+In the NOWPayments dashboard generate an IPN secret key and paste it into the `ipn_secret` setting.
+
+What the plugin does with a delivery:
+
+- It rewrites the body into the text NOWPayments signs: every object's keys sorted, compact, numbers and strings written
+  the way JavaScript's `JSON.stringify` writes them. It computes the HMAC SHA-512 of that text with the IPN secret and
+  compares it, in constant time and without regard to hex case, with the `x-nowpayments-sig` header (the header name is
+  read without regard to case). A missing header, a body that is not JSON and a mismatch are all refused with `400` as
+  plain text. With no `ipn_secret` saved every delivery is answered `400`.
+- A verified notification is kept in the plugin store under the order number. The newer report (by `updated_at`) wins, so a
+  late notification never undoes a later one, and a finished payment is replaced only by a newer refund. A repeat of the
+  same report changes nothing.
+- A verified body the plugin cannot tie to an order (no numeric payment id, no usable order number, no update time) is
+  answered `200` and dropped, so NOWPayments does not keep resending it.
+- The SDK gives a callback no way to settle a payment, so the notification itself never decides a payment's state: the
+  host's status poll reads what the verified notifications kept.
+
+## Refunds
+
+Crypto refunds are manual: the merchant sends the coins back from their wallet or the NOWPayments dashboard. The plugin does
+not implement them. `RefundAsync` throws `NotSupportedException` and calls nothing, so the host can never record a refund
+that did not happen. Refund the payer by hand, then record it in the panel.
+
+The plugin does not implement `IPaymentCancelPlugin` either: NOWPayments has no call that cancels an invoice.
+
+## Install
+
+1. Download the signed ZIP of a release and check it against the `.sha256` file.
+2. Add the public key of the release to the host: `PluginSigning__OperatorKeys__0__KeyId` and
+   `PluginSigning__OperatorKeys__0__PublicKey` (the key id and public key are published with the release). A package signed
+   with an unknown key is refused with `PLUGIN_SIGNATURE_KEY_UNKNOWN`.
+3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
+4. Open Integrations, the NOWPayments card, enter the API key and the IPN secret, keep the sandbox switch on first, save and
+   enable.
+
+## Testing against the sandbox
+
+Needs a NOWPayments sandbox account with an API key and an IPN secret. Keep `sandbox` on, create an invoice in the
+configured currency, open the hosted page and pay it with the sandbox tools, return to the panel, and check that the invoice
+is paid and the Gateway Transaction Log shows the payment id. Also pay less than the price and check that the invoice stays
+unpaid.
+
+## Development
+
+```bash
+dotnet restore Innovayse.Hostpanel.Plugins.NowPayments.sln
+dotnet build Innovayse.Hostpanel.Plugins.NowPayments.sln -c Release
+dotnet test Innovayse.Hostpanel.Plugins.NowPayments.sln -c Release
+```
+
+The tests run against a fake HTTP handler that answers canned NOWPayments JSON and a fake plugin store, so they need no
+network and no credentials. They cover the request body and headers, the redirect, the status mapping, the signature check
+against digests computed independently, JavaScript number and string formatting, the stored payments, configuration, the
+layer rules, and that `plugin.json` reads as the SDK manifest, names the entry point and declares exactly the settings the
+code reads.
+
+Layout:
+
+```
+src/Innovayse.Hostpanel.Plugins.NowPayments/
+  Domain/            currencies, status words, payment and invoice value types, enums
+  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Interfaces/INowPaymentsApi (the port)
+  Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Exceptions/, Webhooks/ (signature)
+  plugin.json        the manifest shipped in the package
+  assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+screenshots/         the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
+design/              the editable SVG source of every image (not packaged)
+tests/Innovayse.Hostpanel.Plugins.NowPayments.Tests/   mirrors src/, plus Architecture/ and Support/
+rules/               the house rules for this repository (start with rules/README.md)
+.github/workflows/   ci.yml, release.yml
+```
+
+See `CONTRIBUTING.md` and `rules/`. In short: XML documentation on every type and member including private ones and tests,
+braces on every block, one type per file, closed value sets are enums, and a secret is never logged or put in an exception
+message.
+
+## Signing and release
+
+The package is signed with an Ed25519 key that belongs to Innovayse. The private key exists only as a secret of the
+protected `release` environment of this repository; it is never in the repository, in a log or on a branch workflow. The
+steps, the one-time setup and the marketplace configuration are the same as for every Innovayse Hostpanel plugin and are
+written in `rules/plugin.md` and in the header of `.github/workflows/release.yml`. The plugin id `nowpayments` must exist
+under the official publisher before the first upload.
+
+## Assumptions to verify in the sandbox
+
+The behaviour below follows NOWPayments' published API documentation and has been tested only against canned answers.
+Confirm it with a sandbox account before going live:
+
+- The IPN body carries `order_id`, `payment_id`, `payment_status`, `price_amount`, `price_currency` and `updated_at`, the
+  order id echoing the one the invoice was created with.
+- The signature is the HMAC SHA-512 of the body with the keys of every object sorted (the documented Node.js sample sorts
+  nested objects too). Arrays are kept in order.
+- `GET /v1/payment/{id}` answers with the same fields as an IPN body when called with the invoice's API key.
+- The invoice response carries `invoice_url` on a `nowpayments.io` host.
+- The notification address built from the return address is reachable by NOWPayments from the internet.
+
+## License
+
+Proprietary, all rights reserved by Innovayse. See `LICENSE`.
