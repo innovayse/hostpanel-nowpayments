@@ -35,18 +35,22 @@ public class NowPaymentsIpnParserTests
         Assert.Equal("77", payment.PaymentId);
         Assert.Equal(3.25m, payment.PriceAmount);
         Assert.Equal(NowPaymentsPaymentStatus.Unknown, payment.Status);
+        Assert.Equal("settled", payment.RawStatus);
     }
 
     /// <summary>A body missing the payment id, the order, a valid order number or the update time is not a payment the plugin can use.</summary>
     /// <param name="body">The body.</param>
     [Theory]
-    [InlineData("""{"order_id":"INV-1","updated_at":"2026-01-01T12:00:00Z"}""")]
-    [InlineData("""{"payment_id":1,"updated_at":"2026-01-01T12:00:00Z"}""")]
-    [InlineData("""{"payment_id":1,"order_id":"bad id","updated_at":"2026-01-01T12:00:00Z"}""")]
-    [InlineData("""{"payment_id":1,"order_id":"INV-1"}""")]
-    [InlineData("""{"payment_id":1,"order_id":"INV-1","updated_at":"yesterday"}""")]
-    [InlineData("""{"payment_id":"12ab","order_id":"INV-1","updated_at":"2026-01-01T12:00:00Z"}""")]
-    [InlineData("""{"payment_id":true,"order_id":"INV-1","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"order_id":"INV-1","payment_status":"waiting","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"payment_status":"waiting","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"bad id","payment_status":"waiting","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"waiting"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"waiting","updated_at":"yesterday"}""")]
+    [InlineData("""{"payment_id":"12ab","order_id":"INV-1","payment_status":"waiting","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":true,"order_id":"INV-1","payment_status":"waiting","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"FINISHED","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"a;b","updated_at":"2026-01-01T12:00:00Z"}""")]
     [InlineData("not json")]
     [InlineData("null")]
     public void Parse_Unusable_IsNull(string body)

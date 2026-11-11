@@ -31,9 +31,6 @@ internal static class NowPaymentsCurrencies
         new("ZAR", "710", 2),
     ];
 
-    /// <summary>Gets every supported currency.</summary>
-    public static IReadOnlyList<NowPaymentsCurrency> All => Supported;
-
     /// <summary>Finds a currency by its alphabetic code.</summary>
     /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>
     /// <returns>The currency, or <see langword="null"/> when it is not offered.</returns>
@@ -58,14 +55,26 @@ internal static class NowPaymentsCurrencies
         return amountMinor / Pow10(currency.MinorExponent);
     }
 
-    /// <summary>Reads a decimal amount back into minor units.</summary>
+    /// <summary>
+    /// Reads a decimal amount back into minor units without rounding: an amount with a fraction of a minor unit is not a
+    /// price the plugin charged, so it is not read.
+    /// </summary>
     /// <param name="amount">The amount in major units.</param>
     /// <param name="currency">The currency of the amount.</param>
-    /// <returns>The amount in minor units, rounded away from zero at the minor unit.</returns>
-    public static long ToMinor(decimal amount, NowPaymentsCurrency currency)
+    /// <returns>The amount in minor units, or <see langword="null"/> when it is not a whole number of minor units or does not fit.</returns>
+    public static long? ToMinor(decimal amount, NowPaymentsCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        return (long)decimal.Round(amount * Pow10(currency.MinorExponent), 0, MidpointRounding.AwayFromZero);
+        var scale = Pow10(currency.MinorExponent);
+
+        // Checked before the multiplication, which would overflow a decimal for an absurd amount.
+        if (Math.Abs(amount) > long.MaxValue / scale)
+        {
+            return null;
+        }
+
+        var scaled = amount * scale;
+        return scaled == decimal.Truncate(scaled) ? (long)scaled : null;
     }
 
     /// <summary>Gets ten to the power of a small non-negative exponent as an exact decimal.</summary>

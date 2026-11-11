@@ -54,6 +54,13 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     }
 
     /// <inheritdoc/>
+    /// <exception cref="NowPaymentsApiException">NOWPayments refused the key or could not be reached.</exception>
+    public async Task CheckApiKeyAsync(CancellationToken ct)
+    {
+        await SendAsync(HttpMethod.Get, NowPaymentsEndpoints.AuthenticatedProbe, "check api key", null, ct);
+    }
+
+    /// <inheritdoc/>
     /// <exception cref="NowPaymentsApiException">NOWPayments refused the call, could not be reached, or answered with a payment the plugin cannot read.</exception>
     public async Task<NowPaymentsPayment> GetPaymentAsync(string paymentId, CancellationToken ct)
     {

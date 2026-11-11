@@ -14,8 +14,11 @@ internal static class NowPaymentsSamples
     /// <summary>The payment id every sample notification carries.</summary>
     public const string PaymentId = "5077125051";
 
-    /// <summary>The invoice page NOWPayments answers with.</summary>
-    public const string InvoiceUrl = "https://nowpayments.io/payment/?iid=4522625843";
+    /// <summary>The sandbox invoice page NOWPayments answers with.</summary>
+    public const string InvoiceUrl = "https://sandbox.nowpayments.io/payment/?iid=4522625843";
+
+    /// <summary>The live invoice page NOWPayments answers with.</summary>
+    public const string LiveInvoiceUrl = "https://nowpayments.io/payment/?iid=4522625843";
 
     /// <summary>The time of the first sample report.</summary>
     public const string FirstTime = "2026-01-01T12:00:00.000Z";
@@ -26,8 +29,13 @@ internal static class NowPaymentsSamples
     /// <summary>The time of a report earlier than <see cref="FirstTime"/>.</summary>
     public const string EarlierTime = "2026-01-01T11:00:00.000Z";
 
-    /// <summary>The answer to a create-invoice call.</summary>
+    /// <summary>The answer to a create-invoice call in the sandbox.</summary>
     public const string Invoice = """
+        {"id":"4522625843","order_id":"INV-1001","price_amount":"10.5","price_currency":"usd","invoice_url":"https://sandbox.nowpayments.io/payment/?iid=4522625843","created_at":"2026-01-01T12:00:00.000Z"}
+        """;
+
+    /// <summary>The answer to a create-invoice call in the live environment.</summary>
+    public const string LiveInvoice = """
         {"id":"4522625843","order_id":"INV-1001","price_amount":"10.5","price_currency":"usd","invoice_url":"https://nowpayments.io/payment/?iid=4522625843","created_at":"2026-01-01T12:00:00.000Z"}
         """;
 

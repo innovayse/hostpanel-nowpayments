@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
-using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Dtos;
 
@@ -23,8 +22,8 @@ internal sealed record NowPaymentsPaymentWire(
     [property: JsonPropertyName("updated_at")] string? UpdatedAt)
 {
     /// <summary>
-    /// Converts the wire payment into the plugin's own payment. A payment without a numeric id, a usable order number or a
-    /// readable update time cannot be tied to an order or ordered against another report, so it is not converted.
+    /// Converts the wire payment into the plugin's own payment. A payment without a numeric id, a usable order number, a
+    /// status word or a readable update time cannot be tied to an order or ordered against another report, so it is not converted.
     /// </summary>
     /// <returns>The payment, or <see langword="null"/> when a field the plugin needs is missing or malformed.</returns>
     public NowPaymentsPayment? ToDomain()
@@ -32,17 +31,12 @@ internal sealed record NowPaymentsPaymentWire(
         if (string.IsNullOrEmpty(PaymentId)
             || !PaymentId.All(char.IsAsciiDigit)
             || !NowPaymentsOrderIds.IsValid(OrderId)
+            || !NowPaymentsPayment.IsStatusWord(PaymentStatus)
             || !DateTimeOffset.TryParse(UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
         {
             return null;
         }
 
-        return new NowPaymentsPayment(
-            OrderId,
-            PaymentId,
-            NowPaymentsWire.Parse(PaymentStatus, NowPaymentsPaymentStatus.Unknown),
-            PriceAmount,
-            PriceCurrency?.ToUpperInvariant(),
-            updatedAt);
+        return new NowPaymentsPayment(OrderId, PaymentId, PaymentStatus, PriceAmount, PriceCurrency?.ToUpperInvariant(), updatedAt);
     }
 }

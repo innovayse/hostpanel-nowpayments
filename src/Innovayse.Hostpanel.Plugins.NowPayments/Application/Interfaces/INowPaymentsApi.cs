@@ -14,6 +14,14 @@ internal interface INowPaymentsApi
     /// <returns>The created invoice.</returns>
     Task<NowPaymentsInvoice> CreateInvoiceAsync(PaymentInstruction instruction, NowPaymentsCurrency currency, string callbackUrl, CancellationToken ct);
 
+    /// <summary>
+    /// Makes one authenticated call that changes nothing, so a wrong API key or an unreachable NOWPayments shows up as a
+    /// failure instead of passing unnoticed.
+    /// </summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when NOWPayments accepted the key.</returns>
+    Task CheckApiKeyAsync(CancellationToken ct);
+
     /// <summary>Reads a payment.</summary>
     /// <param name="paymentId">The NOWPayments payment id.</param>
     /// <param name="ct">Cancellation token.</param>

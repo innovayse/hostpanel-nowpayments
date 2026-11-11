@@ -14,6 +14,9 @@ internal static class NowPaymentsEndpoints
     /// <summary>Create-invoice endpoint.</summary>
     public const string Invoice = "/v1/invoice";
 
+    /// <summary>The endpoint that lists the coins the merchant enabled; it needs the API key and changes nothing, so it tells whether the key is accepted.</summary>
+    public const string AuthenticatedProbe = "/v1/merchant/coins";
+
     /// <summary>Gets the host of an environment.</summary>
     /// <param name="mode">The environment.</param>
     /// <returns>The base address, without a trailing slash.</returns>

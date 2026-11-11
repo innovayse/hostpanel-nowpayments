@@ -36,7 +36,6 @@ public class NowPaymentsApiClientTests
         var invoice = await ClientFor(handler).CreateInvoiceAsync(
             Instruction, NowPaymentsCurrencies.FromAlpha("EUR")!, "https://panel.example/api/plugins/nowpayments/callback/webhook", CancellationToken.None);
 
-        Assert.Equal("4522625843", invoice.Id);
         Assert.Equal("https://nowpayments.io/payment/?iid=4522625843", invoice.Url);
         var sent = handler.Requests.Single();
         Assert.Equal("api.nowpayments.io", sent.Host);

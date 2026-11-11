@@ -70,7 +70,7 @@ public class NowPaymentsGetStatusTests
         Assert.Equal(GatewayPaymentState.Paid, status.State);
         var sent = harness.Handler.Requests.Single();
         Assert.Equal(GatewayHarness.ApiKey, sent.Headers["x-api-key"]);
-        Assert.Contains("Finished", harness.Store.Values.Single().Value, StringComparison.Ordinal);
+        Assert.Contains("finished", harness.Store.Values.Single().Value, StringComparison.Ordinal);
     }
 
     /// <summary>A lookup that answers for another order is ignored.</summary>
@@ -121,6 +121,42 @@ public class NowPaymentsGetStatusTests
 
         Assert.Equal(502, error.HttpStatus);
         Assert.DoesNotContain("bad gateway", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A payment id NOWPayments does not know is gone for good, so the order is declined.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_UnknownPaymentId_IsDeclined()
+    {
+        var harness = new GatewayHarness();
+        await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("waiting"));
+        harness.Handler.Reply(HttpMethod.Get, PaymentPath, HttpStatusCode.NotFound, """{"status":false,"statusCode":404,"code":"NOT_FOUND"}""");
+
+        var status = await harness.Gateway.GetStatusAsync(NowPaymentsSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Declined, status.State);
+        Assert.Null(status.TransactionId);
+        Assert.Equal("not-found", status.RawStatus);
+    }
+
+    /// <summary>A rate limit, a server error or a refused key is raised, never read as a decline.</summary>
+    /// <param name="httpStatus">The status NOWPayments answers.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(503)]
+    [InlineData(403)]
+    public async Task GetStatusAsync_OtherFailures_AreRaised(int httpStatus)
+    {
+        var harness = new GatewayHarness();
+        await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("waiting"));
+        harness.Handler.Reply(HttpMethod.Get, PaymentPath, (HttpStatusCode)httpStatus, "{}");
+
+        var error = await Assert.ThrowsAsync<NowPaymentsApiException>(
+            () => harness.Gateway.GetStatusAsync(NowPaymentsSamples.OrderId, CancellationToken.None));
+
+        Assert.Equal(httpStatus, error.HttpStatus);
     }
 
     /// <summary>A gateway order id this plugin could not have created is refused.</summary>

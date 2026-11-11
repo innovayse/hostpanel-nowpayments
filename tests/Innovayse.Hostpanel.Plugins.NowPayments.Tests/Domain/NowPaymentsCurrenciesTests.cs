@@ -1,3 +1,4 @@
+using System.Globalization;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
@@ -16,7 +17,7 @@ public class NowPaymentsCurrenciesTests
     {
         var amount = NowPaymentsCurrencies.ToAmount(minor, NowPaymentsCurrencies.FromAlpha("USD")!);
 
-        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), amount);
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), amount);
     }
 
     /// <summary>A currency with no decimals keeps whole units.</summary>
@@ -43,7 +44,16 @@ public class NowPaymentsCurrenciesTests
         var eur = NowPaymentsCurrencies.FromAlpha("EUR")!;
 
         Assert.Equal(12345L, NowPaymentsCurrencies.ToMinor(NowPaymentsCurrencies.ToAmount(12345, eur), eur));
-        Assert.Equal(1051L, NowPaymentsCurrencies.ToMinor(10.505m, eur));
+        Assert.Equal(1050L, NowPaymentsCurrencies.ToMinor(10.5m, eur));
+    }
+
+    /// <summary>An amount that is not a whole number of minor units is not read, never rounded.</summary>
+    [Fact]
+    public void ToMinor_FractionOfAMinorUnit_IsNull()
+    {
+        Assert.Null(NowPaymentsCurrencies.ToMinor(10.505m, NowPaymentsCurrencies.FromAlpha("EUR")!));
+        Assert.Null(NowPaymentsCurrencies.ToMinor(10.5m, NowPaymentsCurrencies.FromAlpha("JPY")!));
+        Assert.Null(NowPaymentsCurrencies.ToMinor(decimal.MaxValue, NowPaymentsCurrencies.FromAlpha("EUR")!));
     }
 
     /// <summary>A currency is found by its code in any case, and an unknown or missing code finds nothing.</summary>
@@ -53,13 +63,5 @@ public class NowPaymentsCurrenciesTests
         Assert.Equal("840", NowPaymentsCurrencies.FromAlpha("usd")!.Numeric);
         Assert.Null(NowPaymentsCurrencies.FromAlpha("BTC"));
         Assert.Null(NowPaymentsCurrencies.FromAlpha(null));
-    }
-
-    /// <summary>Every offered currency has a distinct code and a three-digit numeric code.</summary>
-    [Fact]
-    public void All_HasDistinctCodes()
-    {
-        Assert.Equal(NowPaymentsCurrencies.All.Count, NowPaymentsCurrencies.All.Select(c => c.Alpha).Distinct().Count());
-        Assert.All(NowPaymentsCurrencies.All, c => Assert.Matches("^[0-9]{3}$", c.Numeric));
     }
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
@@ -68,6 +69,13 @@ public class PluginManifestTests
         Assert.False(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(NowPaymentsPaymentGateway)));
     }
 
+    /// <summary>The gateway reports its own status, so the admin's Test Connection makes a real authenticated call.</summary>
+    [Fact]
+    public void Gateway_ReportsItsOwnStatus()
+    {
+        Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(NowPaymentsPaymentGateway)));
+    }
+
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
@@ -127,14 +135,14 @@ public class PluginManifestTests
         Assert.Equal(read, declared);
     }
 
-    /// <summary>The currency select offers exactly the currencies the code can convert.</summary>
+    /// <summary>Every currency the select offers is one the code can convert, offered once, with a numeric code the host understands.</summary>
     [Fact]
-    public void Manifest_OffersExactlyTheSupportedCurrencies()
+    public void Manifest_OffersOnlyCurrenciesTheCodeCanConvert()
     {
-        var offered = Load().GetSettings().Single(s => s.Key == NowPaymentsConfigKeys.Currency).Options.Select(o => o.Value).OrderBy(v => v, StringComparer.Ordinal);
-        var supported = NowPaymentsCurrencies.All.Select(c => c.Alpha).OrderBy(v => v, StringComparer.Ordinal);
+        var offered = Load().GetSettings().Single(s => s.Key == NowPaymentsConfigKeys.Currency).Options.Select(o => o.Value).ToList();
 
-        Assert.Equal(supported, offered);
+        Assert.Equal(offered.Count, offered.Distinct().Count());
+        Assert.All(offered, alpha => Assert.Matches("^[0-9]{3}$", NowPaymentsCurrencies.FromAlpha(alpha)?.Numeric ?? string.Empty));
     }
 
     /// <summary>The select defaults are real options.</summary>

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
@@ -9,14 +10,14 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 /// </summary>
 /// <param name="OrderId">The order number the invoice was created with; the gateway order id of this plugin.</param>
 /// <param name="PaymentId">The NOWPayments payment id, digits only.</param>
-/// <param name="Status">The payment status.</param>
+/// <param name="RawStatus">The status word exactly as NOWPayments wrote it; see <see cref="IsStatusWord"/>.</param>
 /// <param name="PriceAmount">The invoiced amount in <paramref name="PriceCurrency"/>, or <see langword="null"/> when NOWPayments gave none.</param>
 /// <param name="PriceCurrency">The alphabetic code of the invoiced currency, or <see langword="null"/> when NOWPayments gave none.</param>
 /// <param name="UpdatedAt">When NOWPayments last changed the payment; orders two reports of the same order.</param>
 internal sealed record NowPaymentsPayment(
     string OrderId,
     string PaymentId,
-    NowPaymentsPaymentStatus Status,
+    string RawStatus,
     decimal? PriceAmount,
     string? PriceCurrency,
     DateTimeOffset UpdatedAt)
@@ -27,6 +28,12 @@ internal sealed record NowPaymentsPayment(
     /// <summary>The number of fields in the stored text.</summary>
     private const int FieldCount = 6;
 
+    /// <summary>The longest status word accepted.</summary>
+    private const int MaxStatusWordLength = 32;
+
+    /// <summary>Gets the status the word stands for; <see cref="NowPaymentsPaymentStatus.Unknown"/> for a word the plugin does not know.</summary>
+    public NowPaymentsPaymentStatus Status => NowPaymentsWire.ParseStatus(RawStatus);
+
     /// <summary>
     /// Gets a value indicating whether NOWPayments will not change the payment any more on its own: finished, failed,
     /// refunded or expired. A payment that is not final may still move, so it is worth asking NOWPayments about it.
@@ -35,6 +42,17 @@ internal sealed record NowPaymentsPayment(
         or NowPaymentsPaymentStatus.Failed
         or NowPaymentsPaymentStatus.Refunded
         or NowPaymentsPaymentStatus.Expired;
+
+    /// <summary>
+    /// Tells whether a text can be kept as a status word: 1 to 32 lower-case letters and underscores. Anything else is not a
+    /// status word NOWPayments writes, and could not be kept in the stored text.
+    /// </summary>
+    /// <param name="word">The text; may be <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the text is usable as <see cref="RawStatus"/>.</returns>
+    public static bool IsStatusWord([NotNullWhen(true)] string? word)
+    {
+        return word is { Length: > 0 and <= MaxStatusWordLength } && word.All(c => c is (>= 'a' and <= 'z') or '_');
+    }
 
     /// <summary>
     /// Tells whether this report should replace the one already kept for the order. The newer report wins, so a late
@@ -66,7 +84,7 @@ internal sealed record NowPaymentsPayment(
             FieldSeparator,
             OrderId,
             PaymentId,
-            Status,
+            RawStatus,
             PriceAmount?.ToString(CultureInfo.InvariantCulture),
             PriceCurrency,
             UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
@@ -78,7 +96,7 @@ internal sealed record NowPaymentsPayment(
     public static NowPaymentsPayment? FromStoredText(string? text)
     {
         var fields = text?.Split(FieldSeparator);
-        if (fields is null || fields.Length != FieldCount)
+        if (fields is null || fields.Length != FieldCount || !IsStatusWord(fields[2]))
         {
             return null;
         }
@@ -94,13 +112,11 @@ internal sealed record NowPaymentsPayment(
             amount = parsed;
         }
 
-        if (!Enum.TryParse(fields[2], false, out NowPaymentsPaymentStatus status)
-            || !Enum.IsDefined(status)
-            || !DateTimeOffset.TryParse(fields[5], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
+        if (!DateTimeOffset.TryParse(fields[5], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
         {
             return null;
         }
 
-        return new NowPaymentsPayment(fields[0], fields[1], status, amount, fields[4].Length == 0 ? null : fields[4], updatedAt);
+        return new NowPaymentsPayment(fields[0], fields[1], fields[2], amount, fields[4].Length == 0 ? null : fields[4], updatedAt);
     }
 }

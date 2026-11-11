@@ -2,6 +2,7 @@ using System.Text;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
@@ -24,10 +25,13 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 /// from there (a payment that has not finished is also asked about at NOWPayments, so a lost notification does not strand
 /// it). The plugin does not refund: a crypto refund is a manual payout from the merchant's wallet, so
 /// <see cref="RefundAsync(string, long, CancellationToken)"/> refuses instead of pretending. It does not implement
-/// <see cref="IPaymentCancelPlugin"/>: NOWPayments has no call that cancels an invoice. Configured from the admin
+/// <see cref="IPaymentCancelPlugin"/>: NOWPayments has no call that cancels an invoice. It implements <see cref="IPluginStatus"/>
+/// so the admin's Test Connection makes a real authenticated call instead of a status query that needs no key. The
+/// notification address is built on the origin of the payer's return address, so the panel API must be served from the same
+/// origin as the pages the payer returns to. Configured from the admin
 /// Integrations page through the <c>integration:nowpayments:*</c> settings.
 /// </summary>
-public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginEndpoints
+public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginEndpoints, IPluginStatus
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "nowpayments";
@@ -52,6 +56,18 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
     /// <summary>The raw status reported for an order no notification has arrived for yet.</summary>
     private const string AwaitingNotification = "awaiting-notification";
+
+    /// <summary>The raw status reported for a payment id NOWPayments does not know.</summary>
+    private const string NotFoundRawStatus = "not-found";
+
+    /// <summary>The HTTP status NOWPayments answers for a payment it does not know.</summary>
+    private const int NotFoundStatus = 404;
+
+    /// <summary>The HTTP status NOWPayments answers for a missing or wrong API key.</summary>
+    private const int UnauthorizedStatus = 401;
+
+    /// <summary>The HTTP status NOWPayments answers for an API key it refuses.</summary>
+    private const int ForbiddenStatus = 403;
 
     /// <summary>The message of the refusal to refund.</summary>
     private const string RefundNotSupported =
@@ -115,14 +131,15 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
             throw new ArgumentException("The order number must be 1 to 150 ASCII letters, digits, dots, hyphens, underscores or colons.", nameof(instruction));
         }
 
-        var invoice = await CreateClient().CreateInvoiceAsync(
+        var mode = ConfiguredMode();
+        var invoice = await CreateClient(mode).CreateInvoiceAsync(
             instruction,
             ConfiguredCurrency(),
             NowPaymentsCallbackUrls.For(returnUri, PluginId, WebhookRoute),
             ct);
 
-        // The payer is sent to whatever address NOWPayments names; only a NOWPayments address may be handed to the host.
-        if (!NowPaymentsHosts.IsNowPaymentsHttpsUrl(invoice.Url))
+        // The payer is sent to whatever address NOWPayments names; only the invoice host of this environment may be handed to the host.
+        if (!NowPaymentsHosts.IsInvoiceUrl(invoice.Url, mode))
         {
             throw new NowPaymentsApiException("create invoice", NowPaymentsApiException.TransportFailure, null);
         }
@@ -147,14 +164,61 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         // A payment that can still move is asked about at NOWPayments, so a notification that never arrived does not strand it.
         if (!payment.IsFinal)
         {
-            var current = await CreateClient().GetPaymentAsync(payment.PaymentId, ct);
-            if (current.OrderId == gatewayOrderId && await _ledger.RecordAsync(current, ct))
+            try
             {
-                payment = current;
+                var current = await CreateClient(ConfiguredMode()).GetPaymentAsync(payment.PaymentId, ct);
+                if (current.OrderId == gatewayOrderId && await _ledger.RecordAsync(current, ct))
+                {
+                    payment = current;
+                }
+            }
+            catch (NowPaymentsApiException ex) when (ex.HttpStatus == NotFoundStatus)
+            {
+                // NOWPayments does not know the payment id the plugin holds, so it is gone for good: declined, like a session
+                // that never completed. Every other failure (an outage, a rate limit, a refused key) is raised so the host asks again.
+                return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, NotFoundRawStatus);
             }
         }
 
         return NowPaymentsPaymentStatusMapper.Map(payment);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The check behind the admin's Test Connection button. It makes a real authenticated call, so a wrong API key shows as
+    /// not healthy. A missing API key or an unreadable setting is unavailable; an IPN secret that is not saved makes the
+    /// plugin degraded, because payments can be started but never confirmed. The detail never carries a key or a vendor body.
+    /// </remarks>
+    public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
+    {
+        NowPaymentsMode mode;
+        INowPaymentsApi client;
+        try
+        {
+            mode = ConfiguredMode();
+            client = CreateClient(mode);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, ex.Message);
+        }
+
+        try
+        {
+            await client.CheckApiKeyAsync(ct);
+        }
+        catch (NowPaymentsApiException ex) when (ex.HttpStatus is UnauthorizedStatus or ForbiddenStatus)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, $"NOWPayments rejected the API key for the {mode} environment.");
+        }
+        catch (NowPaymentsApiException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, $"NOWPayments could not be asked: {ex.Message}");
+        }
+
+        return string.IsNullOrWhiteSpace(GetConfig(NowPaymentsConfigKeys.IpnSecret))
+            ? new PluginStatusReport(PluginHealth.Degraded, "The API key works, but the IPN secret is not saved, so payments cannot be confirmed.")
+            : new PluginStatusReport(PluginHealth.Healthy, $"NOWPayments accepted the API key for the {mode} environment.");
     }
 
     /// <inheritdoc/>
@@ -239,11 +303,12 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <summary>Builds the low-level client for the plugin's current settings.</summary>
+    /// <param name="mode">The environment to call, read once by the caller so the call and its checks agree.</param>
     /// <returns>A configured <see cref="INowPaymentsApi"/>.</returns>
-    /// <exception cref="InvalidOperationException">A required setting is missing or the sandbox switch is not understood.</exception>
-    private INowPaymentsApi CreateClient()
+    /// <exception cref="InvalidOperationException">The API key setting is missing.</exception>
+    private INowPaymentsApi CreateClient(NowPaymentsMode mode)
     {
-        return new NowPaymentsApiClient(_http, new NowPaymentsClientOptions(ConfiguredMode(), Require(NowPaymentsConfigKeys.ApiKey)), Logger);
+        return new NowPaymentsApiClient(_http, new NowPaymentsClientOptions(mode, Require(NowPaymentsConfigKeys.ApiKey)), Logger);
     }
 
     /// <summary>Reads the <c>sandbox</c> setting; an empty one means the sandbox, so a half-configured plugin moves no real coins.</summary>

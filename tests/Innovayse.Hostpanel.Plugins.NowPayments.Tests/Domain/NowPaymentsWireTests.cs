@@ -3,28 +3,35 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
 
-/// <summary>Reading NOWPayments' status words: all nine known words, and nothing unknown can look like success.</summary>
+/// <summary>Reading NOWPayments' status words: the nine documented lower-case words and nothing else.</summary>
 public class NowPaymentsWireTests
 {
-    /// <summary>Each documented status word reads into its member.</summary>
-    /// <param name="word">The word as NOWPayments writes it.</param>
-    /// <param name="expected">The member it names.</param>
-    [Theory]
-    [InlineData("waiting", "Waiting")]
-    [InlineData("confirming", "Confirming")]
-    [InlineData("confirmed", "Confirmed")]
-    [InlineData("sending", "Sending")]
-    [InlineData("partially_paid", "PartiallyPaid")]
-    [InlineData("finished", "Finished")]
-    [InlineData("failed", "Failed")]
-    [InlineData("refunded", "Refunded")]
-    [InlineData("expired", "Expired")]
-    public void Parse_KnownWord_ReadsTheMember(string word, string expected)
+    /// <summary>The word NOWPayments writes for every status except the unknown one; a status without an entry fails the test.</summary>
+    private static readonly Dictionary<NowPaymentsPaymentStatus, string> Words = new()
     {
-        Assert.Equal(Enum.Parse<NowPaymentsPaymentStatus>(expected), NowPaymentsWire.Parse(word, NowPaymentsPaymentStatus.Unknown));
+        [NowPaymentsPaymentStatus.Waiting] = "waiting",
+        [NowPaymentsPaymentStatus.Confirming] = "confirming",
+        [NowPaymentsPaymentStatus.Confirmed] = "confirmed",
+        [NowPaymentsPaymentStatus.Sending] = "sending",
+        [NowPaymentsPaymentStatus.PartiallyPaid] = "partially_paid",
+        [NowPaymentsPaymentStatus.Finished] = "finished",
+        [NowPaymentsPaymentStatus.Failed] = "failed",
+        [NowPaymentsPaymentStatus.Refunded] = "refunded",
+        [NowPaymentsPaymentStatus.Expired] = "expired",
+    };
+
+    /// <summary>Every status member but the unknown one has a word, and that word reads back into the member.</summary>
+    [Fact]
+    public void ParseStatus_EveryStatusRoundTripsThroughItsWord()
+    {
+        foreach (var status in Enum.GetValues<NowPaymentsPaymentStatus>().Where(s => s != NowPaymentsPaymentStatus.Unknown))
+        {
+            Assert.True(Words.ContainsKey(status), $"The status {status} has no expected word.");
+            Assert.Equal(status, NowPaymentsWire.ParseStatus(Words[status]));
+        }
     }
 
-    /// <summary>An empty, numeric, missing or invented word reads as unknown.</summary>
+    /// <summary>A word that is empty, missing, numeric, spelled another way, in another case or invented reads as unknown.</summary>
     /// <param name="word">The word.</param>
     [Theory]
     [InlineData(null)]
@@ -32,8 +39,13 @@ public class NowPaymentsWireTests
     [InlineData("7")]
     [InlineData("_")]
     [InlineData("settled")]
-    public void Parse_UnknownWord_ReadsUnknown(string? word)
+    [InlineData("Finished")]
+    [InlineData("FINISHED")]
+    [InlineData("partiallypaid")]
+    [InlineData("partially-paid")]
+    [InlineData(" finished")]
+    public void ParseStatus_AnythingElse_ReadsUnknown(string? word)
     {
-        Assert.Equal(NowPaymentsPaymentStatus.Unknown, NowPaymentsWire.Parse(word, NowPaymentsPaymentStatus.Unknown));
+        Assert.Equal(NowPaymentsPaymentStatus.Unknown, NowPaymentsWire.ParseStatus(word));
     }
 }

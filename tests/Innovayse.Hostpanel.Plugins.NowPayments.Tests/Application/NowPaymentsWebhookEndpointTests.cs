@@ -37,7 +37,7 @@ public class NowPaymentsWebhookEndpointTests
         Assert.Equal(200, reply.Status);
         Assert.StartsWith("text/plain", reply.ContentType, StringComparison.Ordinal);
         Assert.Equal("OK", TextOf(reply));
-        Assert.Contains("Finished", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        Assert.Contains("finished", harness.Store.Values[StoredKey], StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 
@@ -183,7 +183,7 @@ public class NowPaymentsWebhookEndpointTests
         var late = await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("waiting", NowPaymentsSamples.EarlierTime));
 
         Assert.Equal(200, late.Status);
-        Assert.Contains("Confirming", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        Assert.Contains("confirming", harness.Store.Values[StoredKey], StringComparison.Ordinal);
         Assert.Equal(1, harness.Store.Writes);
     }
 
@@ -196,10 +196,10 @@ public class NowPaymentsWebhookEndpointTests
         await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("finished"));
 
         await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("failed", NowPaymentsSamples.LaterTime));
-        Assert.Contains("Finished", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        Assert.Contains("finished", harness.Store.Values[StoredKey], StringComparison.Ordinal);
 
         await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("refunded", NowPaymentsSamples.LaterTime));
-        Assert.Contains("Refunded", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        Assert.Contains("refunded", harness.Store.Values[StoredKey], StringComparison.Ordinal);
     }
 
     /// <summary>A genuine notification the plugin cannot tie to an order is acknowledged and dropped, so NOWPayments stops resending it.</summary>

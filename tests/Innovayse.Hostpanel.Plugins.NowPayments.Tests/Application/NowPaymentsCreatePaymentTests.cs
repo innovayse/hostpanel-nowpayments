@@ -50,10 +50,11 @@ public class NowPaymentsCreatePaymentTests
     public async Task CreatePaymentAsync_SandboxOff_CallsTheLiveHost()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { [NowPaymentsConfigKeys.Sandbox] = "false" });
-        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.LiveInvoice);
 
-        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
+        var session = await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
 
+        Assert.Equal(NowPaymentsSamples.LiveInvoiceUrl, session.RedirectUrl);
         Assert.Equal("api.nowpayments.io", harness.Handler.Requests.Single().Host);
     }
 
@@ -105,12 +106,24 @@ public class NowPaymentsCreatePaymentTests
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
     [InlineData("https://evil.example/payment/?iid=1")]
-    [InlineData("http://nowpayments.io/payment/?iid=1")]
+    [InlineData("http://sandbox.nowpayments.io/payment/?iid=1")]
+    [InlineData("https://nowpayments.io/payment/?iid=1")]
     [InlineData("")]
     public async Task CreatePaymentAsync_ForeignInvoiceUrl_IsRefused(string url)
     {
         var harness = new GatewayHarness();
         harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, "{\"id\":\"1\",\"invoice_url\":\"" + url + "\"}");
+
+        await Assert.ThrowsAsync<NowPaymentsApiException>(() => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
+    }
+
+    /// <summary>In live mode the sandbox invoice page is refused, so a payer is never sent to the page of the other environment.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_SandboxPageInLiveMode_IsRefused()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [NowPaymentsConfigKeys.Sandbox] = "false" });
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
 
         await Assert.ThrowsAsync<NowPaymentsApiException>(() => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
     }
