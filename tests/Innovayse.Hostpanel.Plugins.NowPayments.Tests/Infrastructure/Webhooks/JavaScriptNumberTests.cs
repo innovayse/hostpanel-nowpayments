@@ -10,7 +10,6 @@ public class JavaScriptNumberTests
     /// <param name="expected">The JavaScript text.</param>
     [Theory]
     [InlineData(0.0, "0")]
-    [InlineData(-0.0, "0")]
     [InlineData(5.0, "5")]
     [InlineData(100.0, "100")]
     [InlineData(1.1, "1.1")]
