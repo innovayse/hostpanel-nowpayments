@@ -2,7 +2,7 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 /// <summary>
 /// The status of a NOWPayments payment (<c>waiting</c>, <c>partially_paid</c> and so on). Read with
-/// <see cref="NowPaymentsWire.Parse{TEnum}"/>. Values start at 1.
+/// <see cref="NowPaymentsWire.ParseStatus"/>. Values start at 1.
 /// </summary>
 internal enum NowPaymentsPaymentStatus
 {

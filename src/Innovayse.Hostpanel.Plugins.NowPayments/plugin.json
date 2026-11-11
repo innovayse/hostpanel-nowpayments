@@ -7,7 +7,7 @@
   "description": "Crypto payments through NOWPayments hosted invoices, with IPN signature verification.",
   "type": "Payment",
   "category": "Payment Gateways",
-  "color": "#3d5afe",
+  "color": "#64acff",
   "tags": ["payments", "crypto", "bitcoin", "invoice", "nowpayments"],
   "icon": "assets/icon.svg",
   "entryPoint": "Innovayse.Hostpanel.Plugins.NowPayments.Application.NowPaymentsPaymentGateway",

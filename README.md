@@ -178,6 +178,13 @@ Confirm it with a sandbox account before going live:
   depends on it.
 - The notification address built from the return address is reachable by NOWPayments from the internet.
 
+## Brand assets
+
+The NOWPayments name and logo belong to their owner. The plugin icon and the images in `screenshots/` and `design/` show the
+official wordmark, unaltered in shape and colour and placed on a dark background with clear space around it, only to identify
+the integration; this is not an endorsement. The wordmark comes from the official website, `https://nowpayments.io/images/logo/logo.svg`
+(no separate brand kit page could be found). The icon adds only a title and a dark backdrop to that file.
+
 ## License
 
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
