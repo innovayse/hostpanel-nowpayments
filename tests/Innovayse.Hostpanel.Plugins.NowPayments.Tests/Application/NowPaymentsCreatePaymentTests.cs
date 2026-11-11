@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
-using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 

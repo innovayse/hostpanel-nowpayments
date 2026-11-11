@@ -20,6 +20,12 @@ public sealed partial class PluginListingTests
     /// <summary>The largest side of a screenshot the marketplace accepts, in pixels.</summary>
     private const int MaxSidePixels = 8000;
 
+    /// <summary>The width every listing image of this plugin is drawn at, in pixels, so the cover and the screenshots look alike in the marketplace.</summary>
+    private const int ImageWidth = 1600;
+
+    /// <summary>The height every listing image of this plugin is drawn at, in pixels.</summary>
+    private const int ImageHeight = 1000;
+
     /// <summary>The cover file name.</summary>
     private const string CoverFile = "nowpayments-cover.webp";
 
@@ -108,6 +114,7 @@ public sealed partial class PluginListingTests
         Assert.NotNull(size);
         Assert.InRange(size!.Value.Width, 1, MaxSidePixels);
         Assert.InRange(size.Value.Height, 1, MaxSidePixels);
+        Assert.Equal((ImageWidth, ImageHeight), size.Value);
     }
 
     /// <summary>Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most ten, and each has its editable SVG source in the design folder.</summary>
@@ -127,6 +134,7 @@ public sealed partial class PluginListingTests
             Assert.NotNull(size);
             Assert.InRange(size!.Value.Width, 1, MaxSidePixels);
             Assert.InRange(size.Value.Height, 1, MaxSidePixels);
+            Assert.Equal((ImageWidth, ImageHeight), size.Value);
             Assert.True(File.Exists(Path.Combine(RepositoryRoot(), "design", Path.GetFileNameWithoutExtension(file) + ".svg")), file + " needs its SVG source");
         }
     }

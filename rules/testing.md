@@ -41,10 +41,16 @@ when:
 
 - a Domain type references Application, Infrastructure, HTTP, configuration or logging types;
 - an Application type other than the entry point references Infrastructure;
+- the entry point names an Infrastructure type that is not on the whitelist of adapters it
+  constructs (the API client with its options, and the notification verifier and parser);
 - an Infrastructure type references the entry point;
 - a type lives outside the three layer namespaces.
 
-The entry point (the `*PaymentGateway` class) is the one place that composes the layers.
+The walk covers the base type, interfaces, fields, properties, method and constructor signatures
+and local variables, and also every instruction of every body: each metadata token operand (method,
+type, field, `ldtoken`) is resolved, so a type that is only constructed (`return new Client(...)`),
+and so appears in no signature, is seen too. The entry point (the `*PaymentGateway` class) is the
+one place that composes the layers.
 
 ## Running
 

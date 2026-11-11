@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+namespace Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 
 /// <summary>The setting keys of this plugin, exactly as <c>plugin.json</c> declares them.</summary>
 internal static class NowPaymentsConfigKeys

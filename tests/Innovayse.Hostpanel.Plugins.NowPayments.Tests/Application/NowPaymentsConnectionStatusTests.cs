@@ -1,7 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
-using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Application;

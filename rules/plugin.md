@@ -15,18 +15,24 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
   Domain/                      pure rules and value types: amounts, currencies, identifiers, statuses
     Enums/                     the enums, with explicit values where they are stored or sent
   Application/                 the entry point (<Name>PaymentGateway) and the behaviour it orchestrates
-    Interfaces/                ports: the calls the plugin makes to the vendor, as I<Name>Api
-  Infrastructure/              everything that touches the outside world
-    Configuration/             setting keys and client options
+    Configuration/             setting keys and other names the entry point reads or answers with
+    Exceptions/                typed vendor failures, which the ports throw and the entry point handles
+    Interfaces/                ports: the calls the plugin makes to the vendor (I<Name>Api) and the services it
+                               needs from the outside, such as the verifier and the parser of a notification
+  Infrastructure/              everything that touches the outside world, the adapters of the ports
+    Configuration/             client options
     Dtos/                      the vendor's JSON shapes, mapped to Domain types before they leave
-    Exceptions/                typed vendor failures
+    Webhooks/                  verification and parsing of the vendor's callbacks
 tests/Innovayse.Hostpanel.Plugins.<Name>.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
 
 Dependencies point inward only: Infrastructure may use Application and Domain, Application may
 use Domain, Domain uses nothing of ours. The entry point is the one Application class allowed
-to build the Infrastructure client, because the host creates the plugin and the plugin has to
-compose itself. `Architecture/LayerDependencyTests` enforces this.
+to name Infrastructure, and only to construct the adapters it hands to its ports (the API client
+with its options, and the notification verifier and parser), because the host creates the plugin
+and the plugin has to compose itself. Setting keys and the vendor failure type live in Application,
+so the entry point needs nothing else from Infrastructure. `Architecture/LayerDependencyTests`
+enforces this.
 
 ## The manifest (`plugin.json`)
 

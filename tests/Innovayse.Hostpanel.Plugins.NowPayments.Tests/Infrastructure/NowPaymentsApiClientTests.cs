@@ -69,7 +69,7 @@ public class NowPaymentsApiClientTests
 
         var error = await Assert.ThrowsAsync<NowPaymentsApiException>(() => ClientFor(handler).GetPaymentAsync("1", CancellationToken.None));
 
-        Assert.Equal(NowPaymentsApiException.TransportFailure, error.HttpStatus);
+        Assert.Equal(NowPaymentsApiException.UnusableResponse, error.HttpStatus);
     }
 
     /// <summary>A body that is not JSON on a success status is a failure.</summary>

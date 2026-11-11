@@ -2,7 +2,7 @@ using System.Text;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
-using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 

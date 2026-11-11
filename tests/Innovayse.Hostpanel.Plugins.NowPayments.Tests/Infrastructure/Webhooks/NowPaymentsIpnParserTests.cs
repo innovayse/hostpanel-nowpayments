@@ -54,6 +54,7 @@ public class NowPaymentsIpnParserTests
     [InlineData("""{"payment_id":1,"order_id":"INV-1","updated_at":"2026-01-01T12:00:00Z"}""")]
     [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"FINISHED","updated_at":"2026-01-01T12:00:00Z"}""")]
     [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"a;b","updated_at":"2026-01-01T12:00:00Z"}""")]
+    [InlineData("""{"payment_id":1,"order_id":"INV-1","payment_status":"waiting","price_currency":"us;d","updated_at":"2026-01-01T12:00:00Z"}""")]
     [InlineData("not json")]
     [InlineData("null")]
     public void Parse_Unusable_IsNull(string body)

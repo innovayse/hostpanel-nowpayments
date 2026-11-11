@@ -2,11 +2,11 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure;
@@ -52,24 +52,24 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
         PaymentInstruction instruction, NowPaymentsCurrency currency, string callbackUrl, CancellationToken ct)
     {
         var body = NowPaymentsRequests.CreateInvoice(instruction, currency, callbackUrl);
-        var text = await SendAsync(HttpMethod.Post, NowPaymentsEndpoints.Invoice, "create invoice", body, ct);
-        return Read<NowPaymentsInvoiceWire>(text, "create invoice").ToDomain();
+        var text = await SendAsync(HttpMethod.Post, NowPaymentsEndpoints.Invoice, NowPaymentsOperations.CreateInvoice, body, ct);
+        return Read<NowPaymentsInvoiceWire>(text, NowPaymentsOperations.CreateInvoice).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="NowPaymentsApiException">NOWPayments refused the key or could not be reached.</exception>
     public async Task CheckApiKeyAsync(CancellationToken ct)
     {
-        await SendAsync(HttpMethod.Get, NowPaymentsEndpoints.AuthenticatedProbe, "check api key", null, ct);
+        await SendAsync(HttpMethod.Get, NowPaymentsEndpoints.AuthenticatedProbe, NowPaymentsOperations.CheckApiKey, null, ct);
     }
 
     /// <inheritdoc/>
     /// <exception cref="NowPaymentsApiException">NOWPayments refused the call, could not be reached, or answered with a payment the plugin cannot read.</exception>
     public async Task<NowPaymentsPayment> GetPaymentAsync(string paymentId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, NowPaymentsEndpoints.Payment(paymentId), "get payment", null, ct);
-        return Read<NowPaymentsPaymentWire>(text, "get payment").ToDomain()
-            ?? throw new NowPaymentsApiException("get payment", NowPaymentsApiException.TransportFailure, null);
+        var text = await SendAsync(HttpMethod.Get, NowPaymentsEndpoints.Payment(paymentId), NowPaymentsOperations.GetPayment, null, ct);
+        return Read<NowPaymentsPaymentWire>(text, NowPaymentsOperations.GetPayment).ToDomain()
+            ?? throw new NowPaymentsApiException(NowPaymentsOperations.GetPayment, NowPaymentsApiException.UnusableResponse, null);
     }
 
     /// <summary>Sends a call with the API key and returns the body of a success answer.</summary>
@@ -149,11 +149,11 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
         try
         {
             return JsonSerializer.Deserialize<T>(text, NowPaymentsJson.Options)
-                ?? throw new NowPaymentsApiException(operation, NowPaymentsApiException.TransportFailure, null);
+                ?? throw new NowPaymentsApiException(operation, NowPaymentsApiException.UnusableResponse, null);
         }
         catch (JsonException ex)
         {
-            throw new NowPaymentsApiException(operation, NowPaymentsApiException.TransportFailure, null, ex);
+            throw new NowPaymentsApiException(operation, NowPaymentsApiException.UnusableResponse, null, ex);
         }
     }
 }

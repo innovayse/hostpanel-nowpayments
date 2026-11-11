@@ -7,7 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Architecture;
 /// <summary>
 /// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own ports,
 /// and only Infrastructure knows the outside world. The one exception is the entry point, which composes the layers.
-/// The check reads the signatures and local variables of every member through reflection, private ones included.
+/// The check reads the signatures, the local variables and the instructions of every member through reflection, private
+/// ones included, so a type that is only constructed is seen as well.
 /// </summary>
 public class LayerDependencyTests
 {
@@ -20,6 +21,12 @@ public class LayerDependencyTests
 
     /// <summary>The plugin assembly.</summary>
     private static readonly Assembly PluginAssembly = typeof(NowPaymentsPaymentGateway).Assembly;
+
+    /// <summary>Every one-byte and two-byte IL opcode by its value, so a method body can be walked instruction by instruction.</summary>
+    private static readonly Dictionary<ushort, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(op => (ushort)op.Value);
 
     /// <summary>Domain rules and value types never reach the other layers.</summary>
     [Fact]
@@ -57,7 +64,7 @@ public class LayerDependencyTests
     /// <summary>
     /// The exemption of the entry point is narrow: it may name only the adapters it builds (the API client with its options,
     /// and the notification verifier and parser) and nothing else of Infrastructure, so every other dependency goes through
-    /// a port, a setting key lives in Domain and the vendor failure type lives in Application.
+    /// a port, a setting key and the vendor failure type live in Application.
     /// </summary>
     [Fact]
     public void EntryPoint_NamesOnlyTheAdaptersItComposes()
@@ -72,8 +79,7 @@ public class LayerDependencyTests
         var gateway = TypesIn("Application").Where(t => Outermost(t) == typeof(NowPaymentsPaymentGateway));
 
         var named = gateway
-            .SelectMany(type => ReferencedTypes(type).Concat(type.GetMethods(AllMembers).SelectMany(CalledTypes))
-                .Concat(type.GetConstructors(AllMembers).SelectMany(CalledTypes)))
+            .SelectMany(ReferencedTypes)
             .Select(t => t.FullName)
             .Where(name => name is not null && IsUnder(name, Root + ".Infrastructure"))
             .Distinct()
@@ -177,7 +183,11 @@ public class LayerDependencyTests
         return offences.Distinct().ToList();
     }
 
-    /// <summary>Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures and locals.</summary>
+    /// <summary>
+    /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures and
+    /// locals, and every type, method and field the instructions of its bodies name. The instructions matter because a type
+    /// that is only built and handed on (<c>return new Client(...)</c>) appears in no signature and no local variable.
+    /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The mentioned types, generic arguments and element types unwrapped.</returns>
     private static IEnumerable<Type> ReferencedTypes(Type type)
@@ -196,12 +206,14 @@ public class LayerDependencyTests
             found.Add(method.ReturnType);
             found.AddRange(method.GetParameters().Select(p => p.ParameterType));
             found.AddRange(LocalsOf(method));
+            found.AddRange(TokenTypes(method));
         }
 
         foreach (var constructor in type.GetConstructors(AllMembers))
         {
             found.AddRange(constructor.GetParameters().Select(p => p.ParameterType));
             found.AddRange(LocalsOf(constructor));
+            found.AddRange(TokenTypes(constructor));
         }
 
         return found.SelectMany(Unwrap);
@@ -238,19 +250,14 @@ public class LayerDependencyTests
         }
     }
 
-    /// <summary>Every one-byte and two-byte IL opcode by its value, so a method body can be walked instruction by instruction.</summary>
-    private static readonly Dictionary<ushort, OpCode> OpCodesByValue = typeof(OpCodes)
-        .GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Select(field => (OpCode)field.GetValue(null)!)
-        .ToDictionary(op => (ushort)op.Value);
-
     /// <summary>
-    /// Lists the types whose constructors or methods a member calls, read from its IL. A type that is only built and handed
-    /// on (<c>return new Client(...)</c>) appears in no signature and no local variable, so the signature walk cannot see it.
+    /// Lists the types a body names, by walking its IL instruction by instruction and resolving every metadata token operand:
+    /// methods (their declaring, return and parameter types), types, fields (their declaring and field types) and the
+    /// members behind <c>ldtoken</c>.
     /// </summary>
     /// <param name="member">The method or constructor.</param>
-    /// <returns>The declaring types of every method the body calls or constructs through.</returns>
-    private static IEnumerable<Type> CalledTypes(MethodBase member)
+    /// <returns>The named types; empty for a member without a body.</returns>
+    private static IEnumerable<Type> TokenTypes(MethodBase member)
     {
         var il = member.GetMethodBody()?.GetILAsByteArray();
         if (il is null)
@@ -258,22 +265,69 @@ public class LayerDependencyTests
             yield break;
         }
 
+        var typeArguments = member.DeclaringType is { IsGenericType: true } ? member.DeclaringType.GetGenericArguments() : null;
+        var methodArguments = member.IsGenericMethod ? member.GetGenericArguments() : null;
         var at = 0;
         while (at < il.Length)
         {
-            var value = il[at] == 0xFE ? (ushort)(0xFE00 | il[at + 1]) : il[at];
-            at += il[at] == 0xFE ? 2 : 1;
-            var op = OpCodesByValue[value];
-            if (op == OpCodes.Newobj || op == OpCodes.Call || op == OpCodes.Callvirt)
+            var twoByte = il[at] == 0xFE;
+            var op = OpCodesByValue[twoByte ? (ushort)(0xFE00 | il[at + 1]) : il[at]];
+            at += twoByte ? 2 : 1;
+            if (op.OperandType is OperandType.InlineMethod or OperandType.InlineType or OperandType.InlineField or OperandType.InlineTok)
             {
-                var target = member.Module.ResolveMethod(BitConverter.ToInt32(il, at), member.DeclaringType?.GetGenericArguments(), null);
-                if (target?.DeclaringType is { } declaring)
+                var token = BitConverter.ToInt32(il, at);
+                var target = op.OperandType switch
                 {
-                    yield return declaring;
+                    OperandType.InlineMethod => member.Module.ResolveMethod(token, typeArguments, methodArguments),
+                    OperandType.InlineType => member.Module.ResolveType(token, typeArguments, methodArguments),
+                    OperandType.InlineField => member.Module.ResolveField(token, typeArguments, methodArguments),
+                    _ => member.Module.ResolveMember(token, typeArguments, methodArguments),
+                };
+                foreach (var named in TypesOf(target))
+                {
+                    yield return named;
                 }
             }
 
             at += OperandSize(op.OperandType, il, at);
+        }
+    }
+
+    /// <summary>Lists the types a metadata member mentions.</summary>
+    /// <param name="target">The type, method, constructor or field a token resolved to.</param>
+    /// <returns>The declaring type and, for a method, its return and parameter types, for a field its type.</returns>
+    private static IEnumerable<Type> TypesOf(MemberInfo? target)
+    {
+        switch (target)
+        {
+            case Type type:
+                yield return type;
+                break;
+            case MethodBase method:
+                if (method.DeclaringType is not null)
+                {
+                    yield return method.DeclaringType;
+                }
+
+                if (method is MethodInfo info)
+                {
+                    yield return info.ReturnType;
+                }
+
+                foreach (var parameter in method.GetParameters())
+                {
+                    yield return parameter.ParameterType;
+                }
+
+                break;
+            case FieldInfo field:
+                if (field.DeclaringType is not null)
+                {
+                    yield return field.DeclaringType;
+                }
+
+                yield return field.FieldType;
+                break;
         }
     }
 

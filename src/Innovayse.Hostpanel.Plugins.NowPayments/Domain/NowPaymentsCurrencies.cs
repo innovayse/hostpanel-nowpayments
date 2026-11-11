@@ -3,6 +3,9 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 /// <summary>The fiat currencies an invoice can be priced in and the conversion between the host's minor units and decimal amounts.</summary>
 internal static class NowPaymentsCurrencies
 {
+    /// <summary>The number of letters in an alphabetic currency code.</summary>
+    private const int CodeLength = 3;
+
     /// <summary>Every fiat currency the plugin offers.</summary>
     private static readonly NowPaymentsCurrency[] Supported =
     [
@@ -30,6 +33,14 @@ internal static class NowPaymentsCurrencies
         new("USD", "840", 2),
         new("ZAR", "710", 2),
     ];
+
+    /// <summary>Tells whether a text has the shape of an alphabetic currency code: exactly three ASCII letters.</summary>
+    /// <param name="code">The text; may be <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> for three ASCII letters, in any case.</returns>
+    public static bool IsCode(string? code)
+    {
+        return code is { Length: CodeLength } && code.All(char.IsAsciiLetter);
+    }
 
     /// <summary>Finds a currency by its alphabetic code.</summary>
     /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>

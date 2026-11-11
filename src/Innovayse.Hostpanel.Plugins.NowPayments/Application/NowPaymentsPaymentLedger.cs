@@ -20,6 +20,9 @@ internal sealed class NowPaymentsPaymentLedger
     /// <summary>The number of fields in the stored text.</summary>
     private const int FieldCount = 6;
 
+    /// <summary>The round-trip date and time format the update time is stored in.</summary>
+    private const string RoundTripFormat = "O";
+
     /// <summary>The plugin-wide store the host provides.</summary>
     private readonly IPluginStore _store;
 
@@ -44,7 +47,11 @@ internal sealed class NowPaymentsPaymentLedger
     /// reports may both pass the check; the later write is the one NOWPayments sent last in practice, and a poll corrects the
     /// rest.
     /// </summary>
-    /// <param name="payment">The payment to keep; its order number must satisfy <see cref="NowPaymentsOrderIds.IsValid"/>.</param>
+    /// <param name="payment">
+    /// The payment to keep. It must come from a verified notification or a lookup, where every text field is already checked
+    /// (<see cref="NowPaymentsOrderIds.IsValid"/> for the order number, digits for the payment id, <see cref="NowPaymentsPayment.IsStatusWord"/>
+    /// for the status and <see cref="NowPaymentsCurrencies.IsCode"/> for the currency), so no field can hold the separator.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns><see langword="true"/> when the payment was written, <see langword="false"/> when a newer or equal report is kept.</returns>
     public async Task<bool> RecordAsync(NowPaymentsPayment payment, CancellationToken ct)
@@ -72,7 +79,7 @@ internal sealed class NowPaymentsPaymentLedger
             payment.RawStatus,
             payment.PriceAmount?.ToString(CultureInfo.InvariantCulture),
             payment.PriceCurrency,
-            payment.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+            payment.UpdatedAt.ToString(RoundTripFormat, CultureInfo.InvariantCulture));
     }
 
     /// <summary>Reads a payment back from the text <see cref="ToStoredText"/> wrote.</summary>

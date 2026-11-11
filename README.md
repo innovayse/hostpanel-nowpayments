@@ -137,7 +137,7 @@ Layout:
 ```
 src/Innovayse.Hostpanel.Plugins.NowPayments/
   Domain/            currencies, status words, payment and invoice value types, enums
-  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Exceptions/, Interfaces/ (the ports: INowPaymentsApi and the IPN verifier and parser)
+  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Configuration/ (setting keys), Exceptions/, Interfaces/ (the ports: INowPaymentsApi and the IPN verifier and parser)
   Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Webhooks/ (signature check and IPN parser)
   plugin.json        the manifest shipped in the package
   assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)

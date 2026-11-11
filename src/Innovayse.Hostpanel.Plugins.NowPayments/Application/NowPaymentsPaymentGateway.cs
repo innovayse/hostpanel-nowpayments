@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Endpoints;
@@ -5,6 +6,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
@@ -60,27 +62,24 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <summary>The raw status reported for a payment id NOWPayments does not know.</summary>
     private const string NotFoundRawStatus = "not-found";
 
-    /// <summary>The HTTP status NOWPayments answers for a payment it does not know.</summary>
-    private const int NotFoundStatus = 404;
+    /// <summary>The HTTP status NOWPayments answers for a payment it does not know, and the plugin answers for a call that is not its callback route.</summary>
+    private const int NotFoundStatus = (int)HttpStatusCode.NotFound;
 
     /// <summary>The HTTP status NOWPayments answers for a missing or wrong API key.</summary>
-    private const int UnauthorizedStatus = 401;
+    private const int UnauthorizedStatus = (int)HttpStatusCode.Unauthorized;
 
     /// <summary>The HTTP status NOWPayments answers for an API key it refuses.</summary>
-    private const int ForbiddenStatus = 403;
+    private const int ForbiddenStatus = (int)HttpStatusCode.Forbidden;
 
     /// <summary>The message of the refusal to refund.</summary>
     private const string RefundNotSupported =
         "NOWPayments payments are not refunded by this plugin: a crypto refund is a manual payout from the merchant's wallet, made in the NOWPayments dashboard.";
 
     /// <summary>The HTTP status of an answer to an accepted, repeated or dropped notification.</summary>
-    private const int OkStatus = 200;
+    private const int OkStatus = (int)HttpStatusCode.OK;
 
     /// <summary>The HTTP status of an answer to a notification that cannot be trusted or verified.</summary>
-    private const int BadRequestStatus = 400;
-
-    /// <summary>The HTTP status of the problem answered for a call that is not the declared callback route.</summary>
-    private const int RouteNotFoundStatus = 404;
+    private const int BadRequestStatus = (int)HttpStatusCode.BadRequest;
 
     /// <summary>The error code of the problem answered for a call that is not the declared callback route.</summary>
     private const string RouteNotFoundCode = "route_not_found";
@@ -163,7 +162,7 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         // The payer is sent to whatever address NOWPayments names; only the invoice host of this environment may be handed to the host.
         if (!NowPaymentsHosts.IsInvoiceUrl(invoice.Url, mode))
         {
-            throw new NowPaymentsApiException("create invoice", NowPaymentsApiException.TransportFailure, null);
+            throw new NowPaymentsApiException(NowPaymentsOperations.CreateInvoice, NowPaymentsApiException.UnusableResponse, null);
         }
 
         return new PaymentSession(instruction.OrderNumber, invoice.Url);
@@ -265,13 +264,13 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         if (call.Area != PluginArea.Callback || call.Method != PluginRouteMethod.Post || call.Route != WebhookRoute)
         {
             // The host only forwards declared callback routes; this guards a call made some other way.
-            return PluginReply.Problem(RouteNotFoundStatus, RouteNotFoundCode);
+            return PluginReply.Problem(NotFoundStatus, RouteNotFoundCode);
         }
 
         var secret = GetConfig(NowPaymentsConfigKeys.IpnSecret)?.Trim();
         if (string.IsNullOrEmpty(secret))
         {
-            Logger.LogWarning("A NOWPayments notification arrived but ipn_secret is not set, so it cannot be verified");
+            Logger.LogWarning("A NOWPayments notification arrived but {Setting} is not set, so it cannot be verified", NowPaymentsConfigKeys.IpnSecret);
             return Text(BadRequestStatus, NotConfigured);
         }
 

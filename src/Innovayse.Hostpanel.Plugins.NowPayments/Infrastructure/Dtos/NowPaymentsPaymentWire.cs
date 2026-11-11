@@ -32,6 +32,7 @@ internal sealed record NowPaymentsPaymentWire(
             || !PaymentId.All(char.IsAsciiDigit)
             || !NowPaymentsOrderIds.IsValid(OrderId)
             || !NowPaymentsPayment.IsStatusWord(PaymentStatus)
+            || (PriceCurrency is not null && !NowPaymentsCurrencies.IsCode(PriceCurrency))
             || !DateTimeOffset.TryParse(UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
         {
             return null;

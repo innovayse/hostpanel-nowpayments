@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+namespace Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 
 /// <summary>The names of the HTTP headers NOWPayments uses on the notifications it sends.</summary>
 internal static class NowPaymentsHeaders
