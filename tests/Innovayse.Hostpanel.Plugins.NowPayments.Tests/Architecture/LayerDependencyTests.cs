@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Architecture;
@@ -51,6 +52,35 @@ public class LayerDependencyTests
         var offences = Offences(types, Root + ".Infrastructure");
 
         Assert.Empty(offences);
+    }
+
+    /// <summary>
+    /// The exemption of the entry point is narrow: it may name only the adapters it builds (the API client with its options,
+    /// and the notification verifier and parser) and nothing else of Infrastructure, so every other dependency goes through
+    /// a port, a setting key lives in Domain and the vendor failure type lives in Application.
+    /// </summary>
+    [Fact]
+    public void EntryPoint_NamesOnlyTheAdaptersItComposes()
+    {
+        var allowed = new[]
+        {
+            Root + ".Infrastructure.NowPaymentsApiClient",
+            Root + ".Infrastructure.Configuration.NowPaymentsClientOptions",
+            Root + ".Infrastructure.Webhooks.NowPaymentsIpnVerifier",
+            Root + ".Infrastructure.Webhooks.NowPaymentsIpnParser",
+        };
+        var gateway = TypesIn("Application").Where(t => Outermost(t) == typeof(NowPaymentsPaymentGateway));
+
+        var named = gateway
+            .SelectMany(type => ReferencedTypes(type).Concat(type.GetMethods(AllMembers).SelectMany(CalledTypes))
+                .Concat(type.GetConstructors(AllMembers).SelectMany(CalledTypes)))
+            .Select(t => t.FullName)
+            .Where(name => name is not null && IsUnder(name, Root + ".Infrastructure"))
+            .Distinct()
+            .ToList();
+
+        Assert.NotEmpty(named);
+        Assert.Empty(named.Except(allowed));
     }
 
     /// <summary>Infrastructure implements the ports of Application and never reaches back to the entry point.</summary>
@@ -206,5 +236,62 @@ public class LayerDependencyTests
                 yield return argument;
             }
         }
+    }
+
+    /// <summary>Every one-byte and two-byte IL opcode by its value, so a method body can be walked instruction by instruction.</summary>
+    private static readonly Dictionary<ushort, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(op => (ushort)op.Value);
+
+    /// <summary>
+    /// Lists the types whose constructors or methods a member calls, read from its IL. A type that is only built and handed
+    /// on (<c>return new Client(...)</c>) appears in no signature and no local variable, so the signature walk cannot see it.
+    /// </summary>
+    /// <param name="member">The method or constructor.</param>
+    /// <returns>The declaring types of every method the body calls or constructs through.</returns>
+    private static IEnumerable<Type> CalledTypes(MethodBase member)
+    {
+        var il = member.GetMethodBody()?.GetILAsByteArray();
+        if (il is null)
+        {
+            yield break;
+        }
+
+        var at = 0;
+        while (at < il.Length)
+        {
+            var value = il[at] == 0xFE ? (ushort)(0xFE00 | il[at + 1]) : il[at];
+            at += il[at] == 0xFE ? 2 : 1;
+            var op = OpCodesByValue[value];
+            if (op == OpCodes.Newobj || op == OpCodes.Call || op == OpCodes.Callvirt)
+            {
+                var target = member.Module.ResolveMethod(BitConverter.ToInt32(il, at), member.DeclaringType?.GetGenericArguments(), null);
+                if (target?.DeclaringType is { } declaring)
+                {
+                    yield return declaring;
+                }
+            }
+
+            at += OperandSize(op.OperandType, il, at);
+        }
+    }
+
+    /// <summary>Gets the size in bytes of the operand that follows an opcode.</summary>
+    /// <param name="operand">The operand kind of the opcode.</param>
+    /// <param name="il">The method body.</param>
+    /// <param name="at">Where the operand starts.</param>
+    /// <returns>The number of bytes to skip.</returns>
+    private static int OperandSize(OperandType operand, byte[] il, int at)
+    {
+        return operand switch
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, at)),
+            _ => 4,
+        };
     }
 }

@@ -5,12 +5,12 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Webhooks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -73,8 +73,26 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     private const string RefundNotSupported =
         "NOWPayments payments are not refunded by this plugin: a crypto refund is a manual payout from the merchant's wallet, made in the NOWPayments dashboard.";
 
+    /// <summary>The HTTP status of an answer to an accepted, repeated or dropped notification.</summary>
+    private const int OkStatus = 200;
+
+    /// <summary>The HTTP status of an answer to a notification that cannot be trusted or verified.</summary>
+    private const int BadRequestStatus = 400;
+
+    /// <summary>The HTTP status of the problem answered for a call that is not the declared callback route.</summary>
+    private const int RouteNotFoundStatus = 404;
+
+    /// <summary>The error code of the problem answered for a call that is not the declared callback route.</summary>
+    private const string RouteNotFoundCode = "route_not_found";
+
     /// <summary>HTTP client used for every call to NOWPayments.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>Checks the signature of a notification.</summary>
+    private readonly INowPaymentsIpnVerifier _verifier;
+
+    /// <summary>Reads the payment out of a verified notification.</summary>
+    private readonly INowPaymentsIpnParser _parser;
 
     /// <summary>The payments reported for the orders, kept in the plugin store.</summary>
     private readonly NowPaymentsPaymentLedger _ledger;
@@ -110,6 +128,10 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     {
         _http = httpClient;
         _ledger = new NowPaymentsPaymentLedger(store);
+
+        // The entry point is the one place that composes the layers: the notification adapters are built here.
+        _verifier = new NowPaymentsIpnVerifier();
+        _parser = new NowPaymentsIpnParser();
     }
 
     /// <inheritdoc/>
@@ -243,28 +265,28 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         if (call.Area != PluginArea.Callback || call.Method != PluginRouteMethod.Post || call.Route != WebhookRoute)
         {
             // The host only forwards declared callback routes; this guards a call made some other way.
-            return PluginReply.Problem(404, "route_not_found");
+            return PluginReply.Problem(RouteNotFoundStatus, RouteNotFoundCode);
         }
 
         var secret = GetConfig(NowPaymentsConfigKeys.IpnSecret)?.Trim();
         if (string.IsNullOrEmpty(secret))
         {
             Logger.LogWarning("A NOWPayments notification arrived but ipn_secret is not set, so it cannot be verified");
-            return Text(400, NotConfigured);
+            return Text(BadRequestStatus, NotConfigured);
         }
 
         var body = Encoding.UTF8.GetString(call.Body.Span);
-        if (!NowPaymentsIpnVerifier.IsAuthentic(secret, HeaderValue(call.Headers, NowPaymentsIpnVerifier.SignatureHeader), body))
+        if (!_verifier.IsAuthentic(secret, HeaderValue(call.Headers, NowPaymentsHeaders.Signature), body))
         {
             Logger.LogWarning("A NOWPayments notification failed signature verification and was ignored");
-            return Text(400, Refused);
+            return Text(BadRequestStatus, Refused);
         }
 
-        var payment = NowPaymentsIpnParser.Parse(body);
+        var payment = _parser.Parse(body);
         if (payment is null)
         {
             Logger.LogWarning("A verified NOWPayments notification could not be tied to an order and was dropped");
-            return Text(200, Acknowledged);
+            return Text(OkStatus, Acknowledged);
         }
 
         if (await _ledger.RecordAsync(payment, ct))
@@ -273,7 +295,7 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
                 "NOWPayments payment {PaymentId} of order {OrderId} is {Status}", payment.PaymentId, payment.OrderId, payment.Status);
         }
 
-        return Text(200, Acknowledged);
+        return Text(OkStatus, Acknowledged);
     }
 
     /// <summary>Finds the first value of a forwarded header, matching its name without regard to case.</summary>

@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Exceptions;
+namespace Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 
 /// <summary>
 /// A call to NOWPayments failed: it refused the call, answered with something unreadable, or did not answer. The message

@@ -3,7 +3,7 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
 
-/// <summary>Which report of a payment wins, which payments are final, and the stored text.</summary>
+/// <summary>Which report of a payment wins, which payments are final, and which texts are status words.</summary>
 public class NowPaymentsPaymentTests
 {
     /// <summary>A fixed starting moment.</summary>
@@ -85,32 +85,6 @@ public class NowPaymentsPaymentTests
             Assert.True(Words.ContainsKey(status), $"The status {status} has no word.");
             Assert.Equal(Final[status], Make(Words[status]).IsFinal);
         }
-    }
-
-    /// <summary>A payment survives the trip through the stored text, with and without an amount, and keeps NOWPayments' own word.</summary>
-    [Fact]
-    public void StoredText_RoundTrips()
-    {
-        var full = Make("partially_paid", 3);
-        var bare = new NowPaymentsPayment("INV-2", "7", "settled", null, null, T0);
-
-        Assert.Equal(full, NowPaymentsPayment.FromStoredText(full.ToStoredText()));
-        Assert.Equal(bare, NowPaymentsPayment.FromStoredText(bare.ToStoredText()));
-        Assert.Equal("settled", NowPaymentsPayment.FromStoredText(bare.ToStoredText())!.RawStatus);
-    }
-
-    /// <summary>Text that is missing or not in the stored form reads as nothing.</summary>
-    /// <param name="text">The text.</param>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("a;b;c")]
-    [InlineData("INV;1;Waiting;1;USD;2026-01-01T12:00:00.0000000+00:00")]
-    [InlineData("INV;1;waiting;notanumber;USD;2026-01-01T12:00:00.0000000+00:00")]
-    [InlineData("INV;1;waiting;1;USD;notatime")]
-    public void FromStoredText_Garbage_IsNull(string? text)
-    {
-        Assert.Null(NowPaymentsPayment.FromStoredText(text));
     }
 
     /// <summary>A status word is 1 to 32 lower-case letters and underscores.</summary>

@@ -4,7 +4,7 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 

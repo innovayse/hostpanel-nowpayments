@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
@@ -22,12 +21,6 @@ internal sealed record NowPaymentsPayment(
     string? PriceCurrency,
     DateTimeOffset UpdatedAt)
 {
-    /// <summary>The separator between the fields of the stored text; no field can contain it.</summary>
-    private const char FieldSeparator = ';';
-
-    /// <summary>The number of fields in the stored text.</summary>
-    private const int FieldCount = 6;
-
     /// <summary>The longest status word accepted.</summary>
     private const int MaxStatusWordLength = 32;
 
@@ -74,49 +67,5 @@ internal sealed record NowPaymentsPayment(
         }
 
         return kept.Status != NowPaymentsPaymentStatus.Finished || Status == NowPaymentsPaymentStatus.Refunded;
-    }
-
-    /// <summary>Writes the payment as the text kept in the plugin store.</summary>
-    /// <returns>The text: the fields joined by semicolons, the amount with a dot and the time in round-trip form.</returns>
-    public string ToStoredText()
-    {
-        return string.Join(
-            FieldSeparator,
-            OrderId,
-            PaymentId,
-            RawStatus,
-            PriceAmount?.ToString(CultureInfo.InvariantCulture),
-            PriceCurrency,
-            UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>Reads a payment back from the text <see cref="ToStoredText"/> wrote.</summary>
-    /// <param name="text">The stored text; may be <see langword="null"/>.</param>
-    /// <returns>The payment, or <see langword="null"/> when the text is missing or not in the stored form.</returns>
-    public static NowPaymentsPayment? FromStoredText(string? text)
-    {
-        var fields = text?.Split(FieldSeparator);
-        if (fields is null || fields.Length != FieldCount || !IsStatusWord(fields[2]))
-        {
-            return null;
-        }
-
-        decimal? amount = null;
-        if (fields[3].Length > 0)
-        {
-            if (!decimal.TryParse(fields[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
-            {
-                return null;
-            }
-
-            amount = parsed;
-        }
-
-        if (!DateTimeOffset.TryParse(fields[5], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
-        {
-            return null;
-        }
-
-        return new NowPaymentsPayment(fields[0], fields[1], fields[2], amount, fields[4].Length == 0 ? null : fields[4], updatedAt);
     }
 }

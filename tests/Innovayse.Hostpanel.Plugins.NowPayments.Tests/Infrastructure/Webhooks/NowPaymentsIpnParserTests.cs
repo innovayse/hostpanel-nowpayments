@@ -7,11 +7,14 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Infrastructure.Webhooks;
 /// <summary>Reading the payment out of a notification body.</summary>
 public class NowPaymentsIpnParserTests
 {
+    /// <summary>The parser under test.</summary>
+    private readonly NowPaymentsIpnParser _parser = new();
+
     /// <summary>A notification yields the order, the payment id, the status, the invoiced amount and currency, and the update time.</summary>
     [Fact]
     public void Parse_Notification_ReadsThePayment()
     {
-        var payment = NowPaymentsIpnParser.Parse(NowPaymentsSamples.Payment("partially_paid"));
+        var payment = _parser.Parse(NowPaymentsSamples.Payment("partially_paid"));
 
         Assert.NotNull(payment);
         Assert.Equal(NowPaymentsSamples.OrderId, payment.OrderId);
@@ -29,7 +32,7 @@ public class NowPaymentsIpnParserTests
         const string Body =
             """{"payment_id":"77","order_id":"INV-2","payment_status":"settled","price_amount":"3.25","price_currency":"eur","updated_at":"2026-01-01T12:00:00Z"}""";
 
-        var payment = NowPaymentsIpnParser.Parse(Body);
+        var payment = _parser.Parse(Body);
 
         Assert.NotNull(payment);
         Assert.Equal("77", payment.PaymentId);
@@ -55,6 +58,6 @@ public class NowPaymentsIpnParserTests
     [InlineData("null")]
     public void Parse_Unusable_IsNull(string body)
     {
-        Assert.Null(NowPaymentsIpnParser.Parse(body));
+        Assert.Null(_parser.Parse(body));
     }
 }

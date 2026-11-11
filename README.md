@@ -73,15 +73,14 @@ In the NOWPayments dashboard generate an IPN secret key and paste it into the `i
 
 What the plugin does with a delivery:
 
-- It rewrites the body into the text NOWPayments signs, compact, with numbers and strings written the way JavaScript's
-  `JSON.stringify` writes them, and computes the HMAC SHA-512 of that text with the IPN secret. NOWPayments' documentation
-  shows the signed text two ways, and the plugin accepts a notification that matches either: the IPN sample
-  `JSON.stringify(params, Object.keys(params).sort())` (the sorted top-level keys, used as a whitelist at every depth), and
-  a recursive `sortObject` (every object sorted, an array rebuilt as an object keyed by its indexes). For a flat body they
-  are the same text. The signature is compared in constant time, without regard to hex case, with the `x-nowpayments-sig`
-  header (the header name is read without regard to case). A missing header, a body that is not JSON or holds a number
-  outside the range of a double (such as `1e999`), and a mismatch are all refused with `400` as plain text, never with an
-  exception. With no `ipn_secret` saved every delivery is answered `400`.
+- It rewrites the body into the text NOWPayments signs and computes the HMAC SHA-512 of that text with the IPN secret. The
+  scheme is the one in NOWPayments' own Node, PHP and Python examples (the "Instant payment notifications (IPN)" section of
+  its API documentation, https://documenter.getpostman.com/view/7907941/2s93JusNJt): the keys of every object are sorted at
+  every depth and the JSON is written compactly, with numbers and strings written the way JavaScript's `JSON.stringify`
+  writes them. Arrays stay arrays, as in the PHP and Python examples. The signature is compared in constant time, without
+  regard to hex case, with the `x-nowpayments-sig` header (the header name is read without regard to case). A missing
+  header, a body that is not JSON or holds a number outside the range of a double (such as `1e999`), and a mismatch are all
+  refused with `400` as plain text, never with an exception. With no `ipn_secret` saved every delivery is answered `400`.
 - A verified notification is kept in the plugin store under the order number. The newer report (by `updated_at`) wins, so a
   late notification never undoes a later one, and a finished payment is replaced only by a newer refund. A repeat of the
   same report changes nothing.
@@ -138,8 +137,8 @@ Layout:
 ```
 src/Innovayse.Hostpanel.Plugins.NowPayments/
   Domain/            currencies, status words, payment and invoice value types, enums
-  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Interfaces/INowPaymentsApi (the port)
-  Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Exceptions/, Webhooks/ (signature)
+  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Exceptions/, Interfaces/ (the ports: INowPaymentsApi and the IPN verifier and parser)
+  Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Webhooks/ (signature check and IPN parser)
   plugin.json        the manifest shipped in the package
   assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
@@ -168,10 +167,13 @@ Confirm it with a sandbox account before going live:
 
 - The IPN body carries `order_id`, `payment_id`, `payment_status`, `price_amount`, `price_currency` and `updated_at`, the
   order id echoing the one the invoice was created with.
-- The signature is the HMAC SHA-512 of the text one of the two documented schemes makes of the body (see "IPN
-  notifications"). **Release gate:** before the first release, capture a real IPN from the NOWPayments sandbox, with its
-  `x-nowpayments-sig` header, and add it as a fixture test. Keep only the scheme that verifies it and delete the other. No
-  release is tagged until that fixture passes.
+- The signature is the HMAC SHA-512 of the key-sorted compact text described under "IPN notifications". Two details differ
+  between NOWPayments' own examples: the Node example rebuilds an array as an object keyed by its indexes while the PHP and
+  Python examples keep an array, and PHP and Python escape non-ASCII characters as `\uXXXX` by default while JavaScript
+  writes them as they are. The plugin keeps arrays and writes non-ASCII as it is. **Release gate:** before the first
+  release, capture a real IPN from the NOWPayments sandbox, with its `x-nowpayments-sig` header, and add it as a fixture
+  test. No release is tagged until that fixture passes; if it does not, the text the sender signs differs in one of these two
+  details and the plugin is changed to match it.
 - `GET /v1/payment/{id}` answers with the same fields as an IPN body when called with the invoice's API key.
 - The invoice response carries `invoice_url` on `nowpayments.io` (live) or `sandbox.nowpayments.io` (sandbox).
 - `GET /v1/merchant/coins` answers `200` for a good API key and `401` or `403` for a bad one; the plugin's Test Connection

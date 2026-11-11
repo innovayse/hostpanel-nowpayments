@@ -7,7 +7,6 @@ using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
-using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests;
 

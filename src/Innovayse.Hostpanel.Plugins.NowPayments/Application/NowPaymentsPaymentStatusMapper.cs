@@ -52,5 +52,6 @@ internal static class NowPaymentsPaymentStatusMapper
             return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, payment.RawStatus);
         }
 
-        return new GatewayPaymentStatus(GatewayPaymentState.Paid, payment.PaymentId, payment.RawStatus, minor, currency.Numeric);    }
+        return new GatewayPaymentStatus(GatewayPaymentState.Paid, payment.PaymentId, payment.RawStatus, minor, currency.Numeric);
+    }
 }

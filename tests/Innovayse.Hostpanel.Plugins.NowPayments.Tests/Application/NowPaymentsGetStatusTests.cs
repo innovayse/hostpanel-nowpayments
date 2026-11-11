@@ -1,6 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
-using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Application;

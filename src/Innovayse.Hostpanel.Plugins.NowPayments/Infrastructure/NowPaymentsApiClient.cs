@@ -6,7 +6,7 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure;
@@ -19,6 +19,9 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
 {
     /// <summary>The header that carries the API key.</summary>
     private const string ApiKeyHeader = "x-api-key";
+
+    /// <summary>The media type of every request body and of the answers asked for.</summary>
+    private const string JsonMediaType = "application/json";
 
     /// <summary>The longest one call to NOWPayments may take before it counts as a transport failure.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -80,11 +83,11 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     private async Task<string> SendAsync(HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(NowPaymentsEndpoints.BaseAddress(_options.Mode) + path));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
         request.Headers.TryAddWithoutValidation(ApiKeyHeader, _options.ApiKey);
         if (jsonBody is not null)
         {
-            request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+            request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

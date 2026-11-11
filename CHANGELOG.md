@@ -17,7 +17,7 @@ All notable changes to this plugin are documented here. The format follows
 - Refunds are not implemented on purpose: a crypto refund is a manual payout, so the refund call refuses instead of pretending.
 - Test Connection makes a real authenticated call (`IPluginStatus`, `GET /v1/merchant/coins`): a rejected key or an outage is not healthy, and a missing IPN secret is degraded.
 - A payment id NOWPayments does not know (`404`) declines the order; rate limits, server errors and transport failures are raised so the host asks again.
-- The IPN signature is accepted under either documented signing scheme, and a number outside the range of a double never throws out of verification.
+- The IPN signature follows the scheme in NOWPayments' own Node, PHP and Python examples (keys sorted recursively, compact JSON, arrays kept), and a number outside the range of a double never throws out of verification.
 - The invoice page must be on the invoice host of the current environment only. The raw status the host sees is NOWPayments' own word, and an amount that is not a whole number of minor units is never rounded.
 - The plugin icon, the cover and the screenshots show the official NOWPayments wordmark instead of a drawn glyph.
 - Built on `Hostpanel.Sdk` 3.5.0.

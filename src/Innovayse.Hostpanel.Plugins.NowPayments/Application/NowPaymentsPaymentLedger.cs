@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
@@ -5,12 +6,19 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 
 /// <summary>
 /// The payments this plugin knows about, kept in the host's plugin store under the order number. A verified notification
-/// writes here and the host's status poll reads here, because the SDK gives a callback no other way to reach a poll.
+/// writes here and the host's status poll reads here, because the SDK gives a callback no other way to reach a poll. A
+/// payment is kept as one line of text: the fields joined by semicolons, the amount with a dot and the time in round-trip form.
 /// </summary>
 internal sealed class NowPaymentsPaymentLedger
 {
     /// <summary>The prefix of the store key under which a payment is kept.</summary>
     private const string KeyPrefix = "nowpayments:payment:";
+
+    /// <summary>The separator between the fields of the stored text; no field can contain it.</summary>
+    private const char FieldSeparator = ';';
+
+    /// <summary>The number of fields in the stored text.</summary>
+    private const int FieldCount = 6;
 
     /// <summary>The plugin-wide store the host provides.</summary>
     private readonly IPluginStore _store;
@@ -28,7 +36,7 @@ internal sealed class NowPaymentsPaymentLedger
     /// <returns>The payment, or <see langword="null"/> when none was reported yet or the kept text is unreadable.</returns>
     public async Task<NowPaymentsPayment?> FindAsync(string orderId, CancellationToken ct)
     {
-        return NowPaymentsPayment.FromStoredText(await _store.GetAsync(KeyPrefix + orderId, ct));
+        return FromStoredText(await _store.GetAsync(KeyPrefix + orderId, ct));
     }
 
     /// <summary>
@@ -48,7 +56,52 @@ internal sealed class NowPaymentsPaymentLedger
             return false;
         }
 
-        await _store.SetAsync(KeyPrefix + payment.OrderId, payment.ToStoredText(), ct);
+        await _store.SetAsync(KeyPrefix + payment.OrderId, ToStoredText(payment), ct);
         return true;
+    }
+
+    /// <summary>Writes a payment as the text kept in the plugin store.</summary>
+    /// <param name="payment">The payment.</param>
+    /// <returns>The text.</returns>
+    private static string ToStoredText(NowPaymentsPayment payment)
+    {
+        return string.Join(
+            FieldSeparator,
+            payment.OrderId,
+            payment.PaymentId,
+            payment.RawStatus,
+            payment.PriceAmount?.ToString(CultureInfo.InvariantCulture),
+            payment.PriceCurrency,
+            payment.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Reads a payment back from the text <see cref="ToStoredText"/> wrote.</summary>
+    /// <param name="text">The stored text; may be <see langword="null"/>.</param>
+    /// <returns>The payment, or <see langword="null"/> when the text is missing or not in the stored form.</returns>
+    private static NowPaymentsPayment? FromStoredText(string? text)
+    {
+        var fields = text?.Split(FieldSeparator);
+        if (fields is null || fields.Length != FieldCount || !NowPaymentsPayment.IsStatusWord(fields[2]))
+        {
+            return null;
+        }
+
+        decimal? amount = null;
+        if (fields[3].Length > 0)
+        {
+            if (!decimal.TryParse(fields[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return null;
+            }
+
+            amount = parsed;
+        }
+
+        if (!DateTimeOffset.TryParse(fields[5], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var updatedAt))
+        {
+            return null;
+        }
+
+        return new NowPaymentsPayment(fields[0], fields[1], fields[2], amount, fields[4].Length == 0 ? null : fields[4], updatedAt);
     }
 }
