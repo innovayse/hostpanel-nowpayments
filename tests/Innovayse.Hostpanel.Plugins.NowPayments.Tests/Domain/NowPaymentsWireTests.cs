@@ -10,18 +10,18 @@ public class NowPaymentsWireTests
     /// <param name="word">The word as NOWPayments writes it.</param>
     /// <param name="expected">The member it names.</param>
     [Theory]
-    [InlineData("waiting", NowPaymentsPaymentStatus.Waiting)]
-    [InlineData("confirming", NowPaymentsPaymentStatus.Confirming)]
-    [InlineData("confirmed", NowPaymentsPaymentStatus.Confirmed)]
-    [InlineData("sending", NowPaymentsPaymentStatus.Sending)]
-    [InlineData("partially_paid", NowPaymentsPaymentStatus.PartiallyPaid)]
-    [InlineData("finished", NowPaymentsPaymentStatus.Finished)]
-    [InlineData("failed", NowPaymentsPaymentStatus.Failed)]
-    [InlineData("refunded", NowPaymentsPaymentStatus.Refunded)]
-    [InlineData("expired", NowPaymentsPaymentStatus.Expired)]
-    public void Parse_KnownWord_ReadsTheMember(string word, NowPaymentsPaymentStatus expected)
+    [InlineData("waiting", "Waiting")]
+    [InlineData("confirming", "Confirming")]
+    [InlineData("confirmed", "Confirmed")]
+    [InlineData("sending", "Sending")]
+    [InlineData("partially_paid", "PartiallyPaid")]
+    [InlineData("finished", "Finished")]
+    [InlineData("failed", "Failed")]
+    [InlineData("refunded", "Refunded")]
+    [InlineData("expired", "Expired")]
+    public void Parse_KnownWord_ReadsTheMember(string word, string expected)
     {
-        Assert.Equal(expected, NowPaymentsWire.Parse(word, NowPaymentsPaymentStatus.Unknown));
+        Assert.Equal(Enum.Parse<NowPaymentsPaymentStatus>(expected), NowPaymentsWire.Parse(word, NowPaymentsPaymentStatus.Unknown));
     }
 
     /// <summary>An empty, numeric, missing or invented word reads as unknown.</summary>

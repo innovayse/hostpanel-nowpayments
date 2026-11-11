@@ -22,19 +22,19 @@ public class NowPaymentsPaymentStatusMapperTests
     /// <param name="status">The status.</param>
     /// <param name="expected">The state.</param>
     [Theory]
-    [InlineData(NowPaymentsPaymentStatus.Waiting, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.Confirming, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.Confirmed, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.Sending, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.PartiallyPaid, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.Unknown, GatewayPaymentState.Pending)]
-    [InlineData(NowPaymentsPaymentStatus.Finished, GatewayPaymentState.Paid)]
-    [InlineData(NowPaymentsPaymentStatus.Failed, GatewayPaymentState.Declined)]
-    [InlineData(NowPaymentsPaymentStatus.Refunded, GatewayPaymentState.Declined)]
-    [InlineData(NowPaymentsPaymentStatus.Expired, GatewayPaymentState.Declined)]
-    public void Map_EveryStatus_GivesTheDefinedState(NowPaymentsPaymentStatus status, GatewayPaymentState expected)
+    [InlineData("Waiting", GatewayPaymentState.Pending)]
+    [InlineData("Confirming", GatewayPaymentState.Pending)]
+    [InlineData("Confirmed", GatewayPaymentState.Pending)]
+    [InlineData("Sending", GatewayPaymentState.Pending)]
+    [InlineData("PartiallyPaid", GatewayPaymentState.Pending)]
+    [InlineData("Unknown", GatewayPaymentState.Pending)]
+    [InlineData("Finished", GatewayPaymentState.Paid)]
+    [InlineData("Failed", GatewayPaymentState.Declined)]
+    [InlineData("Refunded", GatewayPaymentState.Declined)]
+    [InlineData("Expired", GatewayPaymentState.Declined)]
+    public void Map_EveryStatus_GivesTheDefinedState(string status, GatewayPaymentState expected)
     {
-        Assert.Equal(expected, NowPaymentsPaymentStatusMapper.Map(Make(status)).State);
+        Assert.Equal(expected, NowPaymentsPaymentStatusMapper.Map(Make(Enum.Parse<NowPaymentsPaymentStatus>(status))).State);
     }
 
     /// <summary>A finished payment reports the payment id, the invoiced amount in minor units and the numeric currency.</summary>

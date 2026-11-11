@@ -49,19 +49,19 @@ public class NowPaymentsPaymentTests
     /// <param name="status">The status.</param>
     /// <param name="expected">Whether it is final.</param>
     [Theory]
-    [InlineData(NowPaymentsPaymentStatus.Waiting, false)]
-    [InlineData(NowPaymentsPaymentStatus.Confirming, false)]
-    [InlineData(NowPaymentsPaymentStatus.Confirmed, false)]
-    [InlineData(NowPaymentsPaymentStatus.Sending, false)]
-    [InlineData(NowPaymentsPaymentStatus.PartiallyPaid, false)]
-    [InlineData(NowPaymentsPaymentStatus.Unknown, false)]
-    [InlineData(NowPaymentsPaymentStatus.Finished, true)]
-    [InlineData(NowPaymentsPaymentStatus.Failed, true)]
-    [InlineData(NowPaymentsPaymentStatus.Refunded, true)]
-    [InlineData(NowPaymentsPaymentStatus.Expired, true)]
-    public void IsFinal_FollowsTheStatus(NowPaymentsPaymentStatus status, bool expected)
+    [InlineData("Waiting", false)]
+    [InlineData("Confirming", false)]
+    [InlineData("Confirmed", false)]
+    [InlineData("Sending", false)]
+    [InlineData("PartiallyPaid", false)]
+    [InlineData("Unknown", false)]
+    [InlineData("Finished", true)]
+    [InlineData("Failed", true)]
+    [InlineData("Refunded", true)]
+    [InlineData("Expired", true)]
+    public void IsFinal_FollowsTheStatus(string status, bool expected)
     {
-        Assert.Equal(expected, Make(status).IsFinal);
+        Assert.Equal(expected, Make(Enum.Parse<NowPaymentsPaymentStatus>(status)).IsFinal);
     }
 
     /// <summary>A payment survives the trip through the stored text, with and without an amount.</summary>
