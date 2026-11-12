@@ -8,10 +8,11 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
 public sealed class NowPaymentsErrorCodesTests
 {
     /// <summary>
-    /// The code of an unknown payment is the one NOWPayments documents.
+    /// The code an unknown payment is read by is the generic not found code NOWPayments documents for its
+    /// subscriptions, not one documented for the payment read.
     /// </summary>
     [Fact]
-    public void PaymentNotFound_Constant_IsTheDocumentedCode()
+    public void PaymentNotFound_Constant_IsTheGenericNotFoundCode()
     {
         Assert.Equal("NOT_FOUND", NowPaymentsErrorCodes.PaymentNotFound);
     }

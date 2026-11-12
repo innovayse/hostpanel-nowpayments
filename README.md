@@ -20,7 +20,7 @@ plugin: a separate .NET class library that references only the published `Hostpa
 | Host operation | NOWPayments API | Notes |
 |---|---|---|
 | Start a payment | `POST /v1/invoice` | Price in the configured fiat currency, the host's order number as `order_id`, the return address as success, cancel and partially paid address, and the panel's callback address as `ipn_callback_url`. The payer is redirected to the `invoice_url`; it must be an `https` address on exactly the invoice host of the current environment (`nowpayments.io` live, `sandbox.nowpayments.io` sandbox), or the payment is refused. The gateway order id is the order number. NOWPayments has no idempotency key for invoices, so a retried start creates another invoice for the same order; the payments of both report under the same order number. |
-| Read the status | none for a settled order, `GET /v1/payment/{id}` for an open one | The status comes from the verified notifications kept in the plugin store. A payment that is not final yet (waiting, confirming, confirmed, sending, partially paid) is also asked about at NOWPayments by its payment id, so a later notification that never arrived does not strand it. A `404` that carries the `NOT_FOUND` code for that id means NOWPayments does not know the payment, and the order is declined; a `404` without that code is raised like any other refusal. A rate limit (`429`), a server error, a refused key and a transport failure are raised so the host asks again. An order that no notification has arrived for is pending: NOWPayments offers no lookup by order id or invoice id with the API key, so a lost first notification is recovered only by NOWPayments' recurrent notifications or by resending it from the dashboard. |
+| Read the status | none for a settled order, `GET /v1/payment/{id}` for an open one | The status comes from the verified notifications kept in the plugin store. A payment that is not final yet (waiting, confirming, confirmed, sending, partially paid) is also asked about at NOWPayments by its payment id, so a later notification that never arrived does not strand it. A `404` that carries the `NOT_FOUND` code for that id is read as NOWPayments not knowing the payment (an assumption, see "Assumptions to verify in the sandbox"), and the order is declined; a `404` of any other shape is raised like any other refusal. A rate limit (`429`), a server error, a refused key and a transport failure are raised so the host asks again. An order that no notification has arrived for is pending: NOWPayments offers no lookup by order id or invoice id with the API key, so a lost first notification is recovered only by NOWPayments' recurrent notifications or by resending it from the dashboard. |
 | Receive an IPN | none | See "IPN notifications" below. |
 | Refund | not implemented | See "Refunds". |
 
@@ -33,6 +33,10 @@ Status mapping to the SDK:
 | `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. |
 | `failed`, `expired`, `refunded` | Declined |
 | anything else | Pending: an unknown status can never count as paid |
+
+The raw status the host sees is the name of the status the plugin read, with two exceptions that are the plugin's own
+words and not NOWPayments statuses: `awaiting-notification` for an order no notification has arrived for, and
+`not-found` for a payment id NOWPayments does not know.
 
 Amounts: the host's minor units are converted with the currency's ISO 4217 exponent into the decimal `price_amount`. The
 payer pays in crypto, but the invoice, the paid amount the host checks and the numeric currency code are all in the fiat
@@ -175,6 +179,11 @@ Confirm it with a sandbox account before going live:
   test. No release is tagged until that fixture passes; if it does not, the text the sender signs differs in one of these two
   details and the plugin is changed to match it.
 - `GET /v1/payment/{id}` answers with the same fields as an IPN body when called with the invoice's API key.
+- `GET /v1/payment/{id}` answers `404` with `{"status":false,"statusCode":404,"code":"NOT_FOUND","message":"<text>"}`
+  for a payment id NOWPayments does not know. NOWPayments' API documentation shows this body only for subscriptions and
+  subscription plans and gives no `404` for the payment read, so the plugin takes it as the vendor's generic not found
+  shape. A `404` of any other shape is treated as a refusal and raised, so a different answer from the sandbox leaves
+  the host asking again and never declines a payment wrongly.
 - The invoice response carries `invoice_url` on `nowpayments.io` (live) or `sandbox.nowpayments.io` (sandbox).
 - `GET /v1/merchant/coins` answers `200` for a good API key and `401` or `403` for a bad one; the plugin's Test Connection
   depends on it.

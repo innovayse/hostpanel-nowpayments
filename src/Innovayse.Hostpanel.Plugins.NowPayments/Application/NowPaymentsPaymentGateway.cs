@@ -72,12 +72,15 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     private const string NotConfigured = "IPN secret is not configured";
 
     /// <summary>
-    /// The raw status reported for an order no notification has arrived for yet.
+    /// The raw status reported for an order no notification has arrived for yet. It is a word the plugin chose itself,
+    /// not a NOWPayments status: the other raw statuses are the names of the statuses that were read.
     /// </summary>
     private const string AwaitingNotification = "awaiting-notification";
 
     /// <summary>
-    /// The raw status reported for a payment id NOWPayments does not know.
+    /// The raw status reported for a payment id NOWPayments does not know. It is a word the plugin chose itself, not a
+    /// NOWPayments status: NOWPayments has no status for a payment it cannot find, only a 404, and the other raw
+    /// statuses are the names of the statuses that were read.
     /// </summary>
     private const string NotFoundRawStatus = "not-found";
 

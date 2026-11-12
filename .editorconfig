@@ -1,8 +1,8 @@
-# hostpanel: formatting and analyzer settings for every file in this project.
+# hostpanel-nowpayments: formatting and analyzer settings for every file in this repository.
 #
-# Everything here is enforced: dotnet build runs the analyzers (EnforceCodeStyleInBuild in
-# Directory.Build.props), dotnet format --verify-no-changes runs in CI, and the frontend's ESLint
-# reads the same indentation. A rule marked :error fails the build, not the review.
+# dotnet build runs the analyzers (EnforceCodeStyleInBuild in Directory.Build.props) and every warning is an error there
+# (TreatWarningsAsErrors), so a rule marked error here, or left at the analyzer's default warning, fails the build. A
+# rule marked suggestion or none does not.
 root = true
 
 [*]
@@ -17,8 +17,8 @@ max_line_length = 120
 indent_size = 4
 
 # ── Documentation — every member, every project (see rules/documentation.md) ─────────────
-# CS1591 fails the build on a public member without a summary. Private members and tests are held by review: the SA rules
-# below do nothing until a StyleCop analyzer package is referenced, and this repository does not reference one.
+# CS1591 fails the build on a public member without a summary. Private members and tests are held by review: the SA
+# rules below do nothing until a StyleCop analyzer package is referenced, and this repository does not reference one.
 dotnet_diagnostic.CS1591.severity = error
 
 # ── Braces on every block (see rules/code-style.md) ──────────────────────────────────────
@@ -33,7 +33,7 @@ csharp_indent_switch_labels = true
 csharp_indent_block_contents = true
 csharp_indent_braces = false
 
-# ── StyleCop: inert without the analyzer package (none is referenced); kept so adding it later changes nothing else ──
+# ── StyleCop: inert without the analyzer package (none is referenced); kept so adding it changes nothing else
 dotnet_diagnostic.SA1600.severity = error   # elements should be documented
 dotnet_diagnostic.SA1601.severity = error   # partial elements should be documented
 dotnet_diagnostic.SA1602.severity = error   # enumeration items should be documented
@@ -42,8 +42,7 @@ dotnet_diagnostic.SA1615.severity = error   # element return value should be doc
 dotnet_diagnostic.SA1618.severity = error   # generic type parameters should be documented
 dotnet_diagnostic.SA1503.severity = error   # braces should not be omitted
 dotnet_diagnostic.SA1633.severity = none    # no file headers
-dotnet_diagnostic.SA1649.severity = none    # a generic Name<T> lives in NameOfT.cs beside Name.cs (rules/file-layout.md); StyleCop wants Name{T}.cs
-dotnet_diagnostic.SA1636.severity = none    # no copyright header text to match either (fires on GlobalUsings.cs's leading // comment)
+dotnet_diagnostic.SA1636.severity = none    # no copyright header text to match either
 dotnet_diagnostic.SA1200.severity = none    # using placement is .editorconfig's business
 dotnet_diagnostic.SA1101.severity = none    # no `this.` prefix requirement
 dotnet_diagnostic.SA1309.severity = none    # underscore-prefixed private fields are our convention
@@ -62,7 +61,6 @@ dotnet_diagnostic.SA1202.severity = none
 dotnet_diagnostic.SA1203.severity = none
 dotnet_diagnostic.SA1204.severity = none
 dotnet_diagnostic.SA1214.severity = none
-dotnet_diagnostic.SA1402.severity = none    # one type per file is FolderNameTests/UseCaseShapeTests' business, with better messages
 dotnet_diagnostic.SA1502.severity = none
 dotnet_diagnostic.SA1512.severity = none
 dotnet_diagnostic.SA1513.severity = none
@@ -97,13 +95,13 @@ dotnet_style_readonly_field = true:error
 dotnet_style_require_accessibility_modifiers = always:error
 csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
 csharp_style_prefer_switch_expression = true:suggestion
-dotnet_diagnostic.CA2007.severity = none      # ConfigureAwait is not used in ASP.NET Core apps
+dotnet_diagnostic.CA2007.severity = none      # the host has no synchronization context, so ConfigureAwait is not used
 dotnet_diagnostic.CA1848.severity = none      # LoggerMessage delegates: not required here
 dotnet_diagnostic.CA1062.severity = none      # nullable reference types replace null checks
 
 # ── Naming ────────────────────────────────────────────────────────────────────────────────
-# Constants and static readonly fields are PascalCase, as in the house code (SerializerOptions);
-# these rules carry required modifiers, so they outrank the plain private-field rule below.
+# Constants and static readonly fields are PascalCase; these rules carry required modifiers, so they outrank the plain
+# private-field rule below.
 dotnet_naming_rule.constant_fields_pascal.symbols = constant_fields
 dotnet_naming_rule.constant_fields_pascal.style = pascal_case_style
 dotnet_naming_rule.constant_fields_pascal.severity = error
@@ -129,56 +127,20 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 
 dotnet_naming_rule.async_methods_suffix.symbols = async_methods
 dotnet_naming_rule.async_methods_suffix.style = async_suffix
-# A suggestion, not an error: Wolverine handlers must be named Handle, controller actions take the
-# route's name, and tests use Method_Scenario_Expectation — none of them carry the suffix.
+# A suggestion, not an error: tests are named Method_Scenario_Expectation (see rules/testing.md), so the Async suffix
+# cannot be required everywhere.
 dotnet_naming_rule.async_methods_suffix.severity = suggestion
 dotnet_naming_symbols.async_methods.applicable_kinds = method
 dotnet_naming_symbols.async_methods.required_modifiers = async
 dotnet_naming_style.async_suffix.capitalization = pascal_case
 dotnet_naming_style.async_suffix.required_suffix = Async
 
-# CA1716 flags names that collide with a keyword in another .NET language. Two of ours do, and
-# both are named the way the house rules require rather than by accident:
-#
-#   * the type `Error` — rules/file-layout.md Part 4 mandates `Result` and `Error` in
-#     Domain/Common as the product-wide error mechanism. Renaming it here would leave this
-#     product the only one spelling the shared vocabulary differently.
-#   * the parameters `from` / `to` on a date range — the pair reads as a range, and `fromDate` /
-#     `toDate` would be noise on a method whose two arguments are already DateOnly.
-#
-# So NamedType and Parameter are left out of the check. Methods, properties and events still
-# count, which is where a genuine accidental collision would show up. This codebase is C#-only;
-# nothing consumes it from VB.
-dotnet_code_quality.CA1716.analyzed_symbol_kinds = Method, Property, Event
-
-# CA1000 (no static members on generic types) is the Result pattern's whole shape:
-# `Result<T>.Success(value)` and `Result<T>.Failure(error)` are the only way to construct one,
-# because the constructor is private so the success flag and the error cannot disagree. The
-# analyzer's concern — a caller having to spell out the type argument — is exactly what we want
-# at a call site that is deciding what the result *is*.
-dotnet_diagnostic.CA1000.severity = none
-
 # ── Test projects: rules/testing.md names tests Method_Scenario_Expectation ───────────────
-# The glob is not anchored at backend/ because the SDK container mounts this file at / and the
-# backend at /src, so an anchored path would never match there.
 [**/tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none   # underscores in identifiers are the test naming convention
 
-# ── EF Core migrations: generated by `dotnet ef`, exempt from the documentation rule ───────
-[**/Migrations/**.cs]
-dotnet_diagnostic.SA1600.severity = none
-dotnet_diagnostic.SA1601.severity = none
-dotnet_diagnostic.CS1591.severity = none
-generated_code = true
-
-[*.{ts,tsx,js,vue,json,yml,yaml,md,html,css}]
+[*.{json,yml,yaml,md}]
 indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
-
-[*.{sql,lua}]
-indent_size = 2
-
-[Makefile]
-indent_style = tab

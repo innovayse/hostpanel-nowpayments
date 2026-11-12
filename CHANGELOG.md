@@ -10,6 +10,14 @@ All notable changes to this plugin are documented here. The format follows
 
 - The HTTP client reads an answer only after checking that it came from the NOWPayments host that was called, so the API key header never follows a redirect, and it reads at most 256 KiB of it. A call is cut off after 30 seconds on an injected clock, a body that breaks off is a transport failure, and a failure carries a typed kind and never an inner exception or a response body.
 - A payment is declined as unknown only for a `404` with the `NOT_FOUND` code on the payment lookup. The raw status the host sees is the name of the status that was read.
+- The `NOT_FOUND` code the payment lookup reads a `404` by is the vendor's generic not found shape. NOWPayments
+  documents it for subscriptions and subscription plans and shows no `404` for `GET /v1/payment/{id}`, so reading it as
+  an unknown payment is an assumption to confirm in the sandbox (see the README). A `404` of any other shape is treated
+  as a refusal and raised.
+- Two raw statuses are the plugin's own words and not NOWPayments statuses: `awaiting-notification` for an order no
+  notification has arrived for, and `not-found` for a payment id NOWPayments does not know.
+- The `.editorconfig` of the repository no longer carries the settings and notes copied from the host that this plugin
+  has no use for.
 
 ## [1.0.0] - 2026-11-11
 
