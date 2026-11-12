@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
@@ -61,11 +62,11 @@ public sealed class NowPaymentsPaymentLedgerTests
 
     /// <summary>
     /// A store with the conditional write takes the first report of an order with it, keeps an open payment without
-    /// an expiry and a settled one for thirty days, and the answers stay the same.
+    /// an expiry and a settled one without an expiry either, and the answers stay the same.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RecordAsync_StoreWithConditionalWrite_UsesItAndExpiresSettledPayments()
+    public async Task RecordAsync_StoreWithConditionalWrite_UsesItAndKeepsEveryPaymentWithoutAnExpiry()
     {
         var store = new FakeAdvancedPluginStore();
         var ledger = new NowPaymentsPaymentLedger(store);
@@ -77,9 +78,33 @@ public sealed class NowPaymentsPaymentLedgerTests
 
         Assert.True(await ledger.RecordAsync(Make("finished", 2), CancellationToken.None));
 
-        Assert.Equal(TimeSpan.FromDays(30), store.TimesToLive[StoredKey]);
+        Assert.Empty(store.TimesToLive);
         Assert.Equal("finished", (await ledger.FindAsync("INV-1", CancellationToken.None))!.RawStatus);
         Assert.Equal(4, store.ConditionalWrites);
+    }
+
+    /// <summary>
+    /// A settled payment is still kept after the longest time the host's store keeps a value, so a replayed or late
+    /// report of it, settled or older, is answered from it: nothing is written and the settled payment stays, instead
+    /// of the report being taken for the first of the order.
+    /// </summary>
+    /// <param name="word">The status word of the report that comes late.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("finished")]
+    [InlineData("confirming")]
+    public async Task RecordAsync_ALateReportOfASettledPayment_IsAnsweredFromTheKeptPayment(string word)
+    {
+        var store = new FakeAdvancedPluginStore();
+        var ledger = new NowPaymentsPaymentLedger(store);
+        await ledger.RecordAsync(Make("finished", 2), CancellationToken.None);
+
+        store.Elapse(PluginStoreLimits.MaxTimeToLive + TimeSpan.FromDays(1));
+        var written = await ledger.RecordAsync(Make(word, word == "finished" ? 2 : 1), CancellationToken.None);
+
+        Assert.False(written);
+        Assert.Equal(1, store.Writes);
+        Assert.Equal("finished", (await ledger.FindAsync("INV-1", CancellationToken.None))!.RawStatus);
     }
 
     /// <summary>

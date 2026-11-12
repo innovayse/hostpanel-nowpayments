@@ -6,6 +6,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-12
+
+A patch release; `minHostVersion` is unchanged.
+
+### Fixed
+
+- A settled payment is no longer written with a time to live of 30 days, which 1.0.1 introduced. The kept payment is
+  what tells a late or replayed report of a settled payment from the first report of the order, and what the host's
+  status read answers Paid from, so after it expired a replayed report was taken as the first and the status read said
+  that nothing was reported. A payment is now kept for good, and the conditional first write is kept.
+
+### Tests
+
+- A settled payment has no time to live, and a late report of it, settled or older, is still answered from the kept
+  payment after the longest time to live the host allows.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed
