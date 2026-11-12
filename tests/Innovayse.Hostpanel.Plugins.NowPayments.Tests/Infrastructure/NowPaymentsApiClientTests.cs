@@ -229,11 +229,13 @@ public sealed class NowPaymentsApiClientTests
     }
 
     /// <summary>
-    /// A 404 with the not-found code on a payment read is an unknown payment.
+    /// A 404 with the generic not found code on a payment read is an unknown payment. NOWPayments documents that code
+    /// for subscriptions only, so this is the plugin's reading of the payment read, listed as an assumption in the
+    /// README.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task GetPaymentAsync_NotFoundWithTheDocumentedCode_IsPaymentNotFound()
+    public async Task GetPaymentAsync_NotFoundWithTheGenericCode_IsPaymentNotFound()
     {
         _handler.Reply(
             HttpMethod.Get, PaymentPath, HttpStatusCode.NotFound, NowPaymentsSamples.Error("NOT_FOUND"));
@@ -248,7 +250,28 @@ public sealed class NowPaymentsApiClientTests
     }
 
     /// <summary>
-    /// A 404 with any other code, or with no readable code, is a refusal and never an unknown payment.
+    /// The whole generic not found body, the way NOWPayments shows it for a missing subscription (the status flag, the
+    /// status code, the code and a message), is read as an unknown payment, and its message is never repeated.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetPaymentAsync_NotFoundWithTheWholeGenericBody_IsPaymentNotFound()
+    {
+        _handler.Reply(
+            HttpMethod.Get,
+            PaymentPath,
+            HttpStatusCode.NotFound,
+            "{\"status\":false,\"statusCode\":404,\"code\":\"NOT_FOUND\",\"message\":\"payment body-marker\"}");
+
+        var error = await Assert.ThrowsAsync<NowPaymentsApiException>(
+            () => _client.GetPaymentAsync("5077125051", CancellationToken.None));
+
+        Assert.Equal(NowPaymentsFailureKind.PaymentNotFound, error.Kind);
+        Assert.DoesNotContain("body-marker", error.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A 404 of any other shape, with another code or with no readable code, is a refusal and never an unknown payment.
     /// </summary>
     /// <param name="body">The 404 body.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
@@ -270,12 +293,12 @@ public sealed class NowPaymentsApiClientTests
     }
 
     /// <summary>
-    /// The not-found code on any other call than a payment read is a refusal, because only a payment id can be
+    /// The generic not found code on any other call than a payment read is a refusal, because only a payment id can be
     /// unknown.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task CreateInvoiceAsync_NotFoundWithTheDocumentedCode_IsRefused()
+    public async Task CreateInvoiceAsync_NotFoundWithTheGenericCode_IsRefused()
     {
         _handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.NotFound, NowPaymentsSamples.Error("NOT_FOUND"));
 

@@ -7,7 +7,10 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 internal static class NowPaymentsErrorCodes
 {
     /// <summary>
-    /// The code NOWPayments answers with status 404 when it has no payment with the id asked for.
+    /// The code NOWPayments answers with status 404 when it has no resource with the id asked for: the vendor's generic
+    /// not found shape. NOWPayments documents it for subscriptions and subscription plans, and shows no 404 for the
+    /// payment read, so taking it there as an unknown payment is an assumption, listed in the README. A 404 of any
+    /// other shape is a refusal, and so is this code on any call other than a payment read.
     /// </summary>
     public const string PaymentNotFound = "NOT_FOUND";
 
