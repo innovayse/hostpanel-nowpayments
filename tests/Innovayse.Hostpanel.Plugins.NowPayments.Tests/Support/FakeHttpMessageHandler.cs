@@ -1,0 +1,173 @@
+using System.Net;
+using System.Text;
+
+namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
+
+/// <summary>
+/// The fake NOWPayments: answers canned JSON per method and path and records every request. A route with several
+/// replies answers them in order and repeats the last one; a request to a route nobody set up fails the test loudly.
+/// </summary>
+internal sealed class FakeHttpMessageHandler : HttpMessageHandler
+{
+    /// <summary>
+    /// The queued replies per <c>METHOD path</c> route.
+    /// </summary>
+    private readonly Dictionary<string, Queue<FakeReply>> _routes = new();
+
+    /// <summary>
+    /// Gets every request received, in order.
+    /// </summary>
+    public List<RecordedRequest> Requests { get; } = [];
+
+    /// <summary>
+    /// Sets up the reply a route gives; later calls for the same route add to its sequence.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="status">The status to answer.</param>
+    /// <param name="body">The JSON body to answer.</param>
+    public void Reply(HttpMethod method, string path, HttpStatusCode status, string body)
+    {
+        Enqueue(method, path, new FakeReply(status, body));
+    }
+
+    /// <summary>
+    /// Sets up a reply that reaches the plugin as if a redirect had led from the route to another address: the answer
+    /// is the same, but the request it belongs to is the one for <paramref name="finalAddress"/>.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="finalAddress">The address the answer finally comes from.</param>
+    /// <param name="status">The status to answer.</param>
+    /// <param name="body">The JSON body to answer.</param>
+    public void ReplyFrom(HttpMethod method, string path, Uri finalAddress, HttpStatusCode status, string body)
+    {
+        Enqueue(method, path, new FakeReply(status, body, From: finalAddress));
+    }
+
+    /// <summary>
+    /// Sets up a reply whose body is the given content, optionally reaching the plugin as if a redirect had led from
+    /// the route to another address.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="status">The status to answer.</param>
+    /// <param name="content">The body to answer with.</param>
+    /// <param name="finalAddress">
+    /// The address the answer finally comes from, or <see langword="null"/> for the address the request was sent to.
+    /// </param>
+    public void ReplyWithContent(
+        HttpMethod method, string path, HttpStatusCode status, HttpContent content, Uri? finalAddress = null)
+    {
+        Enqueue(method, path, new FakeReply(status, string.Empty, From: finalAddress, Content: content));
+    }
+
+    /// <summary>
+    /// Sets up a route that never answers on its own: the call waits until its token is cancelled, which only the
+    /// timeout or the caller does.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    public void Stall(HttpMethod method, string path)
+    {
+        Enqueue(
+            method,
+            path,
+            new FakeReply(
+                HttpStatusCode.OK, string.Empty, Interruption: token => Task.Delay(Timeout.InfiniteTimeSpan, token)));
+    }
+
+    /// <summary>
+    /// Sets up a route that fails the way a broken connection does, by throwing instead of answering.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="failure">The exception to throw.</param>
+    public void Fail(HttpMethod method, string path, Exception failure)
+    {
+        Enqueue(method, path, new FakeReply(HttpStatusCode.InternalServerError, string.Empty, failure));
+    }
+
+    /// <summary>
+    /// Counts the requests received on a route.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route.</param>
+    /// <returns>How many requests came.</returns>
+    public int Count(HttpMethod method, string path)
+    {
+        return Requests.Count(r => r.Method == method && r.Path == path);
+    }
+
+    /// <summary>
+    /// Answers a request from the canned routes and records it.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The canned response.</returns>
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        // A real handler stops for a token that is already cancelled; the fake does the same so cancellation can be
+        // tested.
+        cancellationToken.ThrowIfCancellationRequested();
+        var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
+        var contentHeaders = request.Content?.Headers.AsEnumerable() ?? [];
+        var headers = request.Headers.Concat(contentHeaders)
+            .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
+        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.AbsolutePath, headers, body));
+
+        var key = RouteKey(request.Method, uri.AbsolutePath);
+        if (!_routes.TryGetValue(key, out var queue))
+        {
+            throw new InvalidOperationException($"The fake NOWPayments has no reply for {key}.");
+        }
+
+        var reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+        if (reply.Throws is not null)
+        {
+            throw reply.Throws;
+        }
+
+        if (reply.Interruption is not null)
+        {
+            await reply.Interruption(cancellationToken);
+        }
+
+        return new HttpResponseMessage(reply.Status)
+        {
+            Content = reply.Content ?? new StringContent(reply.Body, Encoding.UTF8, "application/json"),
+            RequestMessage = reply.From is null ? request : new HttpRequestMessage(request.Method, reply.From),
+        };
+    }
+
+    /// <summary>
+    /// Adds a reply to the sequence of a route.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route.</param>
+    /// <param name="reply">The reply to add.</param>
+    private void Enqueue(HttpMethod method, string path, FakeReply reply)
+    {
+        var key = RouteKey(method, path);
+        if (!_routes.TryGetValue(key, out var queue))
+        {
+            queue = new Queue<FakeReply>();
+            _routes[key] = queue;
+        }
+
+        queue.Enqueue(reply);
+    }
+
+    /// <summary>
+    /// Builds the key of a route.
+    /// </summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The absolute path.</param>
+    /// <returns>The key.</returns>
+    private static string RouteKey(HttpMethod method, string path)
+    {
+        return $"{method} {path}";
+    }
+}

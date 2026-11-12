@@ -19,8 +19,8 @@ plugin: a separate .NET class library that references only the published `Hostpa
 
 | Host operation | NOWPayments API | Notes |
 |---|---|---|
-| Start a payment | `POST /v1/invoice` | Price in the configured fiat currency, the host's order number as `order_id`, the return address as success, cancel and partially paid address, and the panel's callback address as `ipn_callback_url`. The payer is redirected to the `invoice_url`; only an `https` address on `nowpayments.io` is ever returned to the host. The gateway order id is the order number. NOWPayments has no idempotency key for invoices, so a retried start creates another invoice for the same order; the payments of both report under the same order number. |
-| Read the status | none for a settled order, `GET /v1/payment/{id}` for an open one | The status comes from the verified notifications kept in the plugin store. A payment that is not final yet (waiting, confirming, confirmed, sending, partially paid) is also asked about at NOWPayments, so a notification that never arrived does not strand it. An outage on that call is raised so the host asks again. |
+| Start a payment | `POST /v1/invoice` | Price in the configured fiat currency, the host's order number as `order_id`, the return address as success, cancel and partially paid address, and the panel's callback address as `ipn_callback_url`. The payer is redirected to the `invoice_url`; it must be an `https` address on exactly the invoice host of the current environment (`nowpayments.io` live, `sandbox.nowpayments.io` sandbox), or the payment is refused. The gateway order id is the order number. NOWPayments has no idempotency key for invoices, so a retried start creates another invoice for the same order; the payments of both report under the same order number. |
+| Read the status | none for a settled order, `GET /v1/payment/{id}` for an open one | The status comes from the verified notifications kept in the plugin store. A payment that is not final yet (waiting, confirming, confirmed, sending, partially paid) is also asked about at NOWPayments by its payment id, so a later notification that never arrived does not strand it. A `404` that carries the `NOT_FOUND` code for that id means NOWPayments does not know the payment, and the order is declined; a `404` without that code is raised like any other refusal. A rate limit (`429`), a server error, a refused key and a transport failure are raised so the host asks again. An order that no notification has arrived for is pending: NOWPayments offers no lookup by order id or invoice id with the API key, so a lost first notification is recovered only by NOWPayments' recurrent notifications or by resending it from the dashboard. |
 | Receive an IPN | none | See "IPN notifications" below. |
 | Refund | not implemented | See "Refunds". |
 
@@ -28,7 +28,7 @@ Status mapping to the SDK:
 
 | NOWPayments status | State |
 |---|---|
-| `finished` | **Paid**, with the payment id as transaction id and the invoiced amount and currency, which the host compares with the invoice. A finished payment whose amount or currency cannot be read stays pending. |
+| `finished` | **Paid**, with the payment id as transaction id and the invoiced amount and currency, which the host compares with the invoice. A finished payment whose amount or currency cannot be read, or whose amount is not a whole number of minor units (it is never rounded), stays pending. The raw status the host sees is the name of the status the plugin read (for example `PartiallyPaid`), and `Unknown` for a word it does not know. |
 | `waiting`, `confirming`, `confirmed`, `sending` | Pending |
 | `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. |
 | `failed`, `expired`, `refunded` | Declined |
@@ -37,6 +37,13 @@ Status mapping to the SDK:
 Amounts: the host's minor units are converted with the currency's ISO 4217 exponent into the decimal `price_amount`. The
 payer pays in crypto, but the invoice, the paid amount the host checks and the numeric currency code are all in the fiat
 currency.
+
+## Test Connection
+
+The plugin reports its own status, so the admin's Test Connection makes a real authenticated call
+(`GET /v1/merchant/coins`) instead of a status query that needs no key. A rejected key or an outage is reported as
+unavailable, a missing API key or an unreadable setting is unavailable without a call, and a working key without a saved
+IPN secret is degraded. The message never carries a key or a vendor answer.
 
 ## Settings
 
@@ -55,7 +62,8 @@ Use sandbox keys while the switch is on and live keys with it off; NOWPayments i
 
 The plugin declares one callback route in `plugin.json` (`api.callbacks`, with the `endpoints` capability) and receives it
 through `IPluginEndpoints`. Every invoice carries the callback address, built on the origin of the payer's return address
-(the plugin assumes the panel API is served from the same origin as the return address):
+(the panel API must be served from the same origin as the pages the payer returns to; a panel whose API lives on another
+origin cannot receive notifications):
 
 ```text
 https://<your panel>/api/plugins/nowpayments/callback/webhook
@@ -65,11 +73,14 @@ In the NOWPayments dashboard generate an IPN secret key and paste it into the `i
 
 What the plugin does with a delivery:
 
-- It rewrites the body into the text NOWPayments signs: every object's keys sorted, compact, numbers and strings written
-  the way JavaScript's `JSON.stringify` writes them. It computes the HMAC SHA-512 of that text with the IPN secret and
-  compares it, in constant time and without regard to hex case, with the `x-nowpayments-sig` header (the header name is
-  read without regard to case). A missing header, a body that is not JSON and a mismatch are all refused with `400` as
-  plain text. With no `ipn_secret` saved every delivery is answered `400`.
+- It rewrites the body into the text NOWPayments signs and computes the HMAC SHA-512 of that text with the IPN secret. The
+  scheme is the one in NOWPayments' own Node, PHP and Python examples (the "Instant payment notifications (IPN)" section of
+  its API documentation, https://documenter.getpostman.com/view/7907941/2s93JusNJt): the keys of every object are sorted at
+  every depth and the JSON is written compactly, with numbers and strings written the way JavaScript's `JSON.stringify`
+  writes them. Arrays stay arrays, as in the PHP and Python examples. The signature is compared in constant time, without
+  regard to hex case, with the `x-nowpayments-sig` header (the header name is read without regard to case). A missing
+  header, a body that is not JSON or holds a number outside the range of a double (such as `1e999`), and a mismatch are all
+  refused with `400` as plain text, never with an exception. With no `ipn_secret` saved every delivery is answered `400`.
 - A verified notification is kept in the plugin store under the order number. The newer report (by `updated_at`) wins, so a
   late notification never undoes a later one, and a finished payment is replaced only by a newer refund. A repeat of the
   same report changes nothing.
@@ -77,6 +88,10 @@ What the plugin does with a delivery:
   answered `200` and dropped, so NOWPayments does not keep resending it.
 - The SDK gives a callback no way to settle a payment, so the notification itself never decides a payment's state: the
   host's status poll reads what the verified notifications kept.
+- Each order keeps one small entry in the plugin store (the order number, the payment id, the status word, the amount and the
+  time). The store has no listing or expiry, and a finished entry is what answers the host's later polls and what keeps a
+  replayed older notification from reopening the payment, so entries are never removed. The store grows by one entry per
+  order, a few hundred bytes each.
 
 ## Refunds
 
@@ -122,8 +137,8 @@ Layout:
 ```
 src/Innovayse.Hostpanel.Plugins.NowPayments/
   Domain/            currencies, status words, payment and invoice value types, enums
-  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Interfaces/INowPaymentsApi (the port)
-  Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Exceptions/, Webhooks/ (signature)
+  Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Configuration/ (setting keys), Exceptions/, Interfaces/ (the ports: INowPaymentsApi and the IPN verifier and parser)
+  Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Webhooks/ (signature check and IPN parser)
   plugin.json        the manifest shipped in the package
   assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
@@ -152,11 +167,25 @@ Confirm it with a sandbox account before going live:
 
 - The IPN body carries `order_id`, `payment_id`, `payment_status`, `price_amount`, `price_currency` and `updated_at`, the
   order id echoing the one the invoice was created with.
-- The signature is the HMAC SHA-512 of the body with the keys of every object sorted (the documented Node.js sample sorts
-  nested objects too). Arrays are kept in order.
+- The signature is the HMAC SHA-512 of the key-sorted compact text described under "IPN notifications". Two details differ
+  between NOWPayments' own examples: the Node example rebuilds an array as an object keyed by its indexes while the PHP and
+  Python examples keep an array, and PHP and Python escape non-ASCII characters as `\uXXXX` by default while JavaScript
+  writes them as they are. The plugin keeps arrays and writes non-ASCII as it is. **Release gate:** before the first
+  release, capture a real IPN from the NOWPayments sandbox, with its `x-nowpayments-sig` header, and add it as a fixture
+  test. No release is tagged until that fixture passes; if it does not, the text the sender signs differs in one of these two
+  details and the plugin is changed to match it.
 - `GET /v1/payment/{id}` answers with the same fields as an IPN body when called with the invoice's API key.
-- The invoice response carries `invoice_url` on a `nowpayments.io` host.
+- The invoice response carries `invoice_url` on `nowpayments.io` (live) or `sandbox.nowpayments.io` (sandbox).
+- `GET /v1/merchant/coins` answers `200` for a good API key and `401` or `403` for a bad one; the plugin's Test Connection
+  depends on it.
 - The notification address built from the return address is reachable by NOWPayments from the internet.
+
+## Brand assets
+
+The NOWPayments name and logo belong to their owner. The plugin icon and the images in `screenshots/` and `design/` show the
+official wordmark, unaltered in shape and colour and placed on a dark background with clear space around it, only to identify
+the integration; this is not an endorsement. The wordmark comes from the official website, `https://nowpayments.io/images/logo/logo.svg`
+(no separate brand kit page could be found). The icon adds only a title and a dark backdrop to that file.
 
 ## License
 

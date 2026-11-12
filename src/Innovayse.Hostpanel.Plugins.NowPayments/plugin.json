@@ -1,0 +1,123 @@
+{
+  "manifestVersion": 2,
+  "id": "nowpayments",
+  "name": "NOWPayments",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Crypto payments through NOWPayments hosted invoices, with IPN signature verification.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#64acff",
+  "tags": ["payments", "crypto", "bitcoin", "invoice", "nowpayments"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.NowPayments.Application.NowPaymentsPaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-nowpayments#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-nowpayments/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "capabilities": [
+    "endpoints"
+  ],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/webhook" }
+    ]
+  },
+  "externalOrigins": [
+    "https://nowpayments.io",
+    "https://sandbox.nowpayments.io"
+  ],
+  "settings": [
+    {
+      "key": "api_key",
+      "label": "setting.apiKey",
+      "type": "secret",
+      "required": true,
+      "description": "setting.apiKey.help"
+    },
+    {
+      "key": "ipn_secret",
+      "label": "setting.ipnSecret",
+      "type": "secret",
+      "required": true,
+      "description": "setting.ipnSecret.help"
+    },
+    {
+      "key": "sandbox",
+      "label": "setting.sandbox",
+      "type": "boolean",
+      "required": false,
+      "default": "true",
+      "description": "setting.sandbox.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "USD",
+      "description": "setting.currency.help",
+      "options": [
+        { "value": "AUD", "label": "AUD" },
+        { "value": "BRL", "label": "BRL" },
+        { "value": "CAD", "label": "CAD" },
+        { "value": "CHF", "label": "CHF" },
+        { "value": "CNY", "label": "CNY" },
+        { "value": "CZK", "label": "CZK" },
+        { "value": "DKK", "label": "DKK" },
+        { "value": "EUR", "label": "EUR" },
+        { "value": "GBP", "label": "GBP" },
+        { "value": "HKD", "label": "HKD" },
+        { "value": "INR", "label": "INR" },
+        { "value": "JPY", "label": "JPY" },
+        { "value": "MXN", "label": "MXN" },
+        { "value": "NOK", "label": "NOK" },
+        { "value": "NZD", "label": "NZD" },
+        { "value": "PLN", "label": "PLN" },
+        { "value": "RUB", "label": "RUB" },
+        { "value": "SEK", "label": "SEK" },
+        { "value": "SGD", "label": "SGD" },
+        { "value": "TRY", "label": "TRY" },
+        { "value": "UAH", "label": "UAH" },
+        { "value": "USD", "label": "USD" },
+        { "value": "ZAR", "label": "ZAR" }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.apiKey": "API key",
+      "setting.apiKey.help": "The API key from the NOWPayments dashboard, under Store Settings. Use the sandbox key while the sandbox switch is on.",
+      "setting.ipnSecret": "IPN secret",
+      "setting.ipnSecret.help": "The IPN secret key generated in the NOWPayments dashboard. It signs every payment notification sent to /api/plugins/nowpayments/callback/webhook; notifications without a valid signature are refused.",
+      "setting.sandbox": "Sandbox",
+      "setting.sandbox.help": "On sends every call to NOWPayments' test environment and moves no real coins. Switch it off only with live keys.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one fiat currency this plugin prices invoices in. Invoices in any other currency are not offered NOWPayments. The payer still pays in the coin they choose."
+    },
+    "ru": {
+      "setting.apiKey": "API-ключ",
+      "setting.apiKey.help": "API-ключ из панели NOWPayments, раздел Store Settings. Пока включён режим песочницы, используйте ключ песочницы.",
+      "setting.ipnSecret": "IPN-секрет",
+      "setting.ipnSecret.help": "Секретный ключ IPN, созданный в панели NOWPayments. Им подписывается каждое уведомление об оплате, отправляемое на /api/plugins/nowpayments/callback/webhook; уведомления без верной подписи отклоняются.",
+      "setting.sandbox": "Песочница",
+      "setting.sandbox.help": "Когда включено, все запросы идут в тестовую среду NOWPayments и реальные монеты не двигаются. Выключайте только с боевыми ключами.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная фиатная валюта, в которой плагин выставляет счета. Счета в другой валюте не получают NOWPayments. Плательщик по-прежнему платит выбранной им монетой."
+    },
+    "hy": {
+      "setting.apiKey": "API բանալի",
+      "setting.apiKey.help": "NOWPayments-ի վահանակի Store Settings բաժնից վերցրած API բանալին։ Sandbox ռեժիմում օգտագործեք փորձարկման բանալին։",
+      "setting.ipnSecret": "IPN գաղտնիք",
+      "setting.ipnSecret.help": "NOWPayments-ի վահանակում ստեղծված IPN գաղտնի բանալին։ Դրանով է ստորագրվում /api/plugins/nowpayments/callback/webhook հասցեին ուղարկվող յուրաքանչյուր վճարման ծանուցում, առանց ճիշտ ստորագրության ծանուցումները մերժվում են։",
+      "setting.sandbox": "Sandbox",
+      "setting.sandbox.help": "Միացված լինելու դեպքում բոլոր հարցումները գնում են NOWPayments-ի փորձարկման միջավայր և իրական մետաղադրամներ չեն տեղափոխվում։ Անջատեք միայն իրական բանալիներով։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ ֆիատ արժույթը, որով plugin-ը հաշիվներ է դուրս գրում։ Այլ արժույթով հաշիվներին NOWPayments չի առաջարկվում։ Վճարողը շարունակում է վճարել իր ընտրած մետաղադրամով։"
+    }
+  }
+}
