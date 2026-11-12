@@ -23,6 +23,20 @@ internal sealed class FakeAdvancedPluginStore : FakePluginStore, IPluginStoreAdv
     /// </summary>
     public int ConditionalWrites { get; private set; }
 
+    /// <summary>
+    /// Lets time pass the way the host's store does: every key whose time to live is not longer than the time that
+    /// passed is gone, and a key written without one stays.
+    /// </summary>
+    /// <param name="elapsed">The time that passed.</param>
+    public void Elapse(TimeSpan elapsed)
+    {
+        foreach (var key in _timesToLive.Where(pair => pair.Value <= elapsed).Select(pair => pair.Key).ToList())
+        {
+            _values.Remove(key);
+            _timesToLive.Remove(key);
+        }
+    }
+
     /// <inheritdoc/>
     public Task SetAsync(string key, string value, TimeSpan timeToLive, CancellationToken ct)
     {

@@ -33,12 +33,6 @@ internal sealed class NowPaymentsPaymentLedger
     private const string RoundTripFormat = "O";
 
     /// <summary>
-    /// How long a payment that NOWPayments will not change any more is kept: the longest the store allows. A payment
-    /// that may still move is kept until a later report replaces it.
-    /// </summary>
-    private static readonly TimeSpan SettledTimeToLive = TimeSpan.FromDays(30);
-
-    /// <summary>
     /// The plugin-wide store the host provides.
     /// </summary>
     private readonly IPluginStore _store;
@@ -70,7 +64,9 @@ internal sealed class NowPaymentsPaymentLedger
     /// conditional write when the host's store supports it (<see cref="IPluginStoreAdvanced"/>), so two simultaneous
     /// first reports cannot both be written. Replacing a kept report is a read and a write on any store, so two
     /// simultaneous later reports may both pass the check; the later write is the one NOWPayments sent last in
-    /// practice, and a poll corrects the rest. A settled payment is kept for 30 days when the store can expire values.
+    /// practice, and a poll corrects the rest. A payment is never written with a time to live, a settled one included: the
+    /// kept payment is what tells a replayed or late report of a settled payment from a first one, so it must not
+    /// expire.
     /// </summary>
     /// <param name="payment">
     /// The payment to keep. It must come from a verified notification or a lookup, where every text field is already
@@ -88,8 +84,7 @@ internal sealed class NowPaymentsPaymentLedger
         ArgumentNullException.ThrowIfNull(payment);
         var key = KeyPrefix + payment.OrderId;
         var text = ToStoredText(payment);
-        var timeToLive = payment.IsFinal ? SettledTimeToLive : (TimeSpan?)null;
-        if (await TryClaimAsync(key, text, timeToLive, ct))
+        if (await TryClaimAsync(key, text, ct))
         {
             return true;
         }
@@ -100,7 +95,7 @@ internal sealed class NowPaymentsPaymentLedger
             return false;
         }
 
-        await WriteAsync(key, text, timeToLive, ct);
+        await _store.SetAsync(key, text, ct);
         return true;
     }
 
@@ -110,16 +105,15 @@ internal sealed class NowPaymentsPaymentLedger
     /// </summary>
     /// <param name="key">The store key.</param>
     /// <param name="text">The stored text.</param>
-    /// <param name="timeToLive">How long the value lives, or <see langword="null"/> until it is replaced.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// <see langword="true"/> when this call wrote the value; <see langword="false"/> when the key existed.
     /// </returns>
-    private async Task<bool> TryClaimAsync(string key, string text, TimeSpan? timeToLive, CancellationToken ct)
+    private async Task<bool> TryClaimAsync(string key, string text, CancellationToken ct)
     {
         if (_store is IPluginStoreAdvanced advanced)
         {
-            return await advanced.SetIfAbsentAsync(key, text, timeToLive, ct);
+            return await advanced.SetIfAbsentAsync(key, text, null, ct);
         }
 
         if (await _store.GetAsync(key, ct) is not null)
@@ -129,21 +123,6 @@ internal sealed class NowPaymentsPaymentLedger
 
         await _store.SetAsync(key, text, ct);
         return true;
-    }
-
-    /// <summary>
-    /// Replaces the value of a key, with a time to live when the store supports one.
-    /// </summary>
-    /// <param name="key">The store key.</param>
-    /// <param name="text">The stored text.</param>
-    /// <param name="timeToLive">How long the value lives, or <see langword="null"/> until it is replaced.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>A task that completes when the value is written.</returns>
-    private Task WriteAsync(string key, string text, TimeSpan? timeToLive, CancellationToken ct)
-    {
-        return _store is IPluginStoreAdvanced advanced && timeToLive is { } lifetime
-            ? advanced.SetAsync(key, text, lifetime, ct)
-            : _store.SetAsync(key, text, ct);
     }
 
     /// <summary>
