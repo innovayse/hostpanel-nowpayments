@@ -5,7 +5,9 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Dtos;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Webhooks;
 
-/// <summary>Reads the payment out of an IPN notification body that has already been verified.</summary>
+/// <summary>
+/// Reads the payment out of an IPN notification body that has already been verified.
+/// </summary>
 internal sealed class NowPaymentsIpnParser : INowPaymentsIpnParser
 {
     /// <inheritdoc/>
@@ -14,7 +16,7 @@ internal sealed class NowPaymentsIpnParser : INowPaymentsIpnParser
         ArgumentNullException.ThrowIfNull(body);
         try
         {
-            return JsonSerializer.Deserialize<NowPaymentsPaymentWire>(body, NowPaymentsJson.Options)?.ToDomain();
+            return JsonSerializer.Deserialize<NowPaymentsPaymentWire>(body)?.ToDomain();
         }
         catch (JsonException)
         {

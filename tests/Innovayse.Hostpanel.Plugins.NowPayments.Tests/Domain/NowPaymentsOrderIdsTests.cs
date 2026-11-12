@@ -2,10 +2,14 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
 
-/// <summary>Which order numbers fit the plugin store's key rules.</summary>
-public class NowPaymentsOrderIdsTests
+/// <summary>
+/// Which order numbers fit the plugin store's key rules.
+/// </summary>
+public sealed class NowPaymentsOrderIdsTests
 {
-    /// <summary>Letters, digits and the four allowed marks up to the length limit are valid.</summary>
+    /// <summary>
+    /// Letters, digits and the four allowed marks up to the length limit are valid.
+    /// </summary>
     /// <param name="orderNumber">The order number.</param>
     [Theory]
     [InlineData("INV-1001")]
@@ -16,7 +20,9 @@ public class NowPaymentsOrderIdsTests
         Assert.True(NowPaymentsOrderIds.IsValid(orderNumber));
     }
 
-    /// <summary>Empty, missing, spaced, non-ASCII and too long order numbers are invalid.</summary>
+    /// <summary>
+    /// Empty, missing, spaced, non-ASCII and too long order numbers are invalid.
+    /// </summary>
     [Fact]
     public void IsValid_Others_IsFalse()
     {

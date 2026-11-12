@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -11,24 +12,22 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests;
 
-/// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
-public class PluginManifestTests
+/// <summary>
+/// The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.
+/// </summary>
+public sealed class PluginManifestTests
 {
-    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    /// <summary>
+    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// </summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    /// <summary>Loads the manifest copied next to the test assembly.</summary>
-    /// <returns>The manifest.</returns>
-    private static PluginManifest Load()
-    {
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(text, Options)!;
-    }
-
-    /// <summary>The manifest declares version 2, a payment plugin by Innovayse, and the id the code reads its settings under.</summary>
+    /// <summary>
+    /// The manifest declares version 2, a payment plugin by Innovayse, and the id the code reads its settings under.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresAV2PaymentPlugin()
     {
@@ -62,30 +61,40 @@ public class PluginManifestTests
         Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(NowPaymentsPaymentGateway)));
     }
 
-    /// <summary>The gateway does not claim the cancel capability: NOWPayments has no call that cancels an invoice.</summary>
+    /// <summary>
+    /// The gateway does not claim the cancel capability: NOWPayments has no call that cancels an invoice.
+    /// </summary>
     [Fact]
     public void Gateway_IsNotAPaymentCancelPlugin()
     {
         Assert.False(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(NowPaymentsPaymentGateway)));
     }
 
-    /// <summary>The gateway reports its own status, so the admin's Test Connection makes a real authenticated call.</summary>
+    /// <summary>
+    /// The gateway reports its own status, so the admin's Test Connection makes a real authenticated call.
+    /// </summary>
     [Fact]
     public void Gateway_ReportsItsOwnStatus()
     {
         Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(NowPaymentsPaymentGateway)));
     }
 
-    /// <summary>The plugin compiles against the SDK major the host requires.</summary>
+    /// <summary>
+    /// The plugin compiles against the SDK major the host requires.
+    /// </summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(NowPaymentsPaymentGateway).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+        var sdk = typeof(NowPaymentsPaymentGateway).Assembly
+            .GetReferencedAssemblies()
+            .Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version!.Major);
     }
 
-    /// <summary>The entry point names the gateway class, and that class implements the payment contract.</summary>
+    /// <summary>
+    /// The entry point names the gateway class, and that class implements the payment contract.
+    /// </summary>
     [Fact]
     public void Manifest_EntryPointIsThePaymentGateway()
     {
@@ -95,16 +104,22 @@ public class PluginManifestTests
         Assert.True(typeof(IPaymentPlugin).IsAssignableFrom(type));
     }
 
-    /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>
+    /// <summary>
+    /// The manifest version equals the assembly version, so a release cannot ship a stale manifest.
+    /// </summary>
     [Fact]
     public void Manifest_VersionMatchesTheAssembly()
     {
         var assemblyVersion = typeof(NowPaymentsPaymentGateway).Assembly.GetName().Version!;
+        var expected = new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build);
 
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+        Assert.Equal(Version.Parse(Load().Version), expected);
     }
 
-    /// <summary>The settings are typed: both secrets are secrets, the sandbox switch is a boolean on by default, and the required ones are marked.</summary>
+    /// <summary>
+    /// The settings are typed: both secrets are secrets, the sandbox switch is a boolean on by default, and the
+    /// required ones are marked.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
     {
@@ -119,7 +134,9 @@ public class PluginManifestTests
         Assert.Equal(PluginSettingType.Select, settings[NowPaymentsConfigKeys.Currency].Type);
     }
 
-    /// <summary>Every setting key the code reads is declared, and nothing is declared that the code ignores.</summary>
+    /// <summary>
+    /// Every setting key the code reads is declared, and nothing is declared that the code ignores.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresExactlyTheSettingsTheCodeReads()
     {
@@ -135,17 +152,25 @@ public class PluginManifestTests
         Assert.Equal(read, declared);
     }
 
-    /// <summary>Every currency the select offers is one the code can convert, offered once, with a numeric code the host understands.</summary>
+    /// <summary>
+    /// Every currency the select offers is one the code can convert, offered once, with a numeric code the host
+    /// understands.
+    /// </summary>
     [Fact]
     public void Manifest_OffersOnlyCurrenciesTheCodeCanConvert()
     {
-        var offered = Load().GetSettings().Single(s => s.Key == NowPaymentsConfigKeys.Currency).Options.Select(o => o.Value).ToList();
+        var currency = Load().GetSettings().Single(s => s.Key == NowPaymentsConfigKeys.Currency);
+        var offered = currency.Options.Select(o => o.Value).ToList();
 
         Assert.Equal(offered.Count, offered.Distinct().Count());
-        Assert.All(offered, alpha => Assert.Matches("^[0-9]{3}$", NowPaymentsCurrencies.FromAlpha(alpha)?.Numeric ?? string.Empty));
+        Assert.All(
+            offered,
+            alpha => Assert.Matches("^[0-9]{3}$", NowPaymentsCurrencies.FromAlpha(alpha)?.Numeric ?? string.Empty));
     }
 
-    /// <summary>The select defaults are real options.</summary>
+    /// <summary>
+    /// The select defaults are real options.
+    /// </summary>
     [Fact]
     public void Manifest_SelectDefaultsAreOptions()
     {
@@ -155,7 +180,9 @@ public class PluginManifestTests
         }
     }
 
-    /// <summary>English, Russian and Armenian define the same keys, none of them empty.</summary>
+    /// <summary>
+    /// English, Russian and Armenian define the same keys, none of them empty.
+    /// </summary>
     [Fact]
     public void Manifest_DefinesTheSameTextKeysInEveryLanguage()
     {
@@ -167,11 +194,15 @@ public class PluginManifestTests
             Assert.Equal(
                 locales["en"].Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
                 texts.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-            Assert.All(texts.Values, text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
+            Assert.All(
+                texts.Values,
+                text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
         }
     }
 
-    /// <summary>Every label and description of a setting is a text key that exists in the English locale.</summary>
+    /// <summary>
+    /// Every label and description of a setting is a text key that exists in the English locale.
+    /// </summary>
     [Fact]
     public void Manifest_SettingTextsAreKeysOfTheEnglishLocale()
     {
@@ -185,7 +216,10 @@ public class PluginManifestTests
         }
     }
 
-    /// <summary>Every external origin is an https origin with no path, and the NOWPayments hosts the invoice page can be on are listed.</summary>
+    /// <summary>
+    /// Every external origin is an https origin with no path, and the NOWPayments hosts the invoice page can be on are
+    /// listed.
+    /// </summary>
     [Fact]
     public void Manifest_ExternalOriginsAreHttpsOriginsWithoutAPath()
     {
@@ -208,7 +242,8 @@ public class PluginManifestTests
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        var manifestPath = Path.Combine(AppContext.BaseDirectory, "plugin.json");
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         Assert.Equal("assets/icon.svg", icon);
@@ -218,25 +253,31 @@ public class PluginManifestTests
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
         // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
+        var root = XDocument.Load(path).Root!;
         Assert.Equal("svg", root.Name.LocalName);
         Assert.Equal("http://www.w3.org/2000/svg", root.Name.NamespaceName);
 
-        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set" };
+        var forbidden = new[]
+        {
+            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
+        };
         foreach (var element in root.DescendantsAndSelf())
         {
             Assert.DoesNotContain(element.Name.LocalName, forbidden);
 
             foreach (var attribute in element.Attributes())
             {
-                Assert.False(attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase), $"Event handler {attribute.Name.LocalName} is not allowed.");
+                Assert.False(
+                    attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase),
+                    $"Event handler {attribute.Name.LocalName} is not allowed.");
 
                 if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
                 {
                     Assert.StartsWith("#", attribute.Value);
                 }
 
-                if (attribute.Name.LocalName != "xmlns" && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
+                if (attribute.Name.LocalName != "xmlns"
+                    && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
                 {
                     Assert.DoesNotContain("javascript:", attribute.Value, StringComparison.OrdinalIgnoreCase);
                     Assert.DoesNotContain("http:", attribute.Value, StringComparison.OrdinalIgnoreCase);
@@ -245,5 +286,15 @@ public class PluginManifestTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Loads the manifest copied next to the test assembly.
+    /// </summary>
+    /// <returns>The manifest.</returns>
+    private static PluginManifest Load()
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
+        return JsonSerializer.Deserialize<PluginManifest>(text, Options)!;
     }
 }

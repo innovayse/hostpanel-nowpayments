@@ -2,10 +2,15 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Infrastructure.Webhooks;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Infrastructure.Webhooks;
 
-/// <summary>Numbers are written the way JavaScript's <c>JSON.stringify</c> writes them, because that is the text NOWPayments signs.</summary>
-public class JavaScriptNumberTests
+/// <summary>
+/// Numbers are written the way JavaScript's <c>JSON.stringify</c> writes them, because that is the text NOWPayments
+/// signs.
+/// </summary>
+public sealed class JavaScriptNumberTests
 {
-    /// <summary>Each number gives the text JavaScript gives.</summary>
+    /// <summary>
+    /// Each number gives the text JavaScript gives.
+    /// </summary>
     /// <param name="value">The number.</param>
     /// <param name="expected">The JavaScript text.</param>
     [Theory]
@@ -29,7 +34,9 @@ public class JavaScriptNumberTests
         Assert.Equal(expected, JavaScriptNumber.Format(value));
     }
 
-    /// <summary>A number that is not finite cannot be written.</summary>
+    /// <summary>
+    /// A number that is not finite cannot be written.
+    /// </summary>
     [Fact]
     public void Format_NotFinite_Throws()
     {

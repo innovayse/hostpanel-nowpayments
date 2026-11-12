@@ -3,13 +3,19 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
 
-/// <summary>Which report of a payment wins, which payments are final, and which texts are status words.</summary>
-public class NowPaymentsPaymentTests
+/// <summary>
+/// Which report of a payment wins, which payments are final, and which texts are status words.
+/// </summary>
+public sealed class NowPaymentsPaymentTests
 {
-    /// <summary>A fixed starting moment.</summary>
+    /// <summary>
+    /// A fixed starting moment.
+    /// </summary>
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Whether each status is final; a status without an entry fails the test.</summary>
+    /// <summary>
+    /// Whether each status is final; a status without an entry fails the test.
+    /// </summary>
     private static readonly Dictionary<NowPaymentsPaymentStatus, bool> Final = new()
     {
         [NowPaymentsPaymentStatus.Unknown] = false,
@@ -24,7 +30,9 @@ public class NowPaymentsPaymentTests
         [NowPaymentsPaymentStatus.Expired] = true,
     };
 
-    /// <summary>The word that stands for each status, so a test can build a payment of a given status.</summary>
+    /// <summary>
+    /// The word that stands for each status, so a test can build a payment of a given status.
+    /// </summary>
     private static readonly Dictionary<NowPaymentsPaymentStatus, string> Words = new()
     {
         [NowPaymentsPaymentStatus.Unknown] = "settled",
@@ -39,23 +47,18 @@ public class NowPaymentsPaymentTests
         [NowPaymentsPaymentStatus.Expired] = "expired",
     };
 
-    /// <summary>Builds a payment of the sample order at a moment after <see cref="T0"/>.</summary>
-    /// <param name="word">The status word.</param>
-    /// <param name="minutes">Minutes after <see cref="T0"/>.</param>
-    /// <returns>The payment.</returns>
-    private static NowPaymentsPayment Make(string word, int minutes = 0)
-    {
-        return new NowPaymentsPayment("INV-1", "42", word, 10.5m, "USD", T0.AddMinutes(minutes));
-    }
-
-    /// <summary>The first report is always kept.</summary>
+    /// <summary>
+    /// The first report is always kept.
+    /// </summary>
     [Fact]
     public void Supersedes_NothingKept_IsTrue()
     {
         Assert.True(Make("waiting").Supersedes(null));
     }
 
-    /// <summary>A newer report replaces an older one, and an older report never replaces a newer one.</summary>
+    /// <summary>
+    /// A newer report replaces an older one, and an older report never replaces a newer one.
+    /// </summary>
     [Fact]
     public void Supersedes_OrdersReportsByTheirUpdateTime()
     {
@@ -63,7 +66,9 @@ public class NowPaymentsPaymentTests
         Assert.False(Make("waiting").Supersedes(Make("confirming", 5)));
     }
 
-    /// <summary>A finished payment is replaced only by a refund, never by a later open status.</summary>
+    /// <summary>
+    /// A finished payment is replaced only by a refund, never by a later open status.
+    /// </summary>
     [Fact]
     public void Supersedes_FinishedIsReplacedOnlyByARefund()
     {
@@ -75,7 +80,9 @@ public class NowPaymentsPaymentTests
         Assert.False(Make("refunded", -10).Supersedes(finished));
     }
 
-    /// <summary>Only finished, failed, refunded and expired payments are final, and every status member has an expectation.</summary>
+    /// <summary>
+    /// Only finished, failed, refunded and expired payments are final, and every status member has an expectation.
+    /// </summary>
     [Fact]
     public void IsFinal_FollowsTheStatus()
     {
@@ -87,7 +94,9 @@ public class NowPaymentsPaymentTests
         }
     }
 
-    /// <summary>A status word is 1 to 32 lower-case letters and underscores.</summary>
+    /// <summary>
+    /// A status word is 1 to 32 lower-case letters and underscores.
+    /// </summary>
     [Fact]
     public void IsStatusWord_AcceptsOnlyLowerCaseWords()
     {
@@ -97,5 +106,16 @@ public class NowPaymentsPaymentTests
         Assert.False(NowPaymentsPayment.IsStatusWord("Finished"));
         Assert.False(NowPaymentsPayment.IsStatusWord("a;b"));
         Assert.False(NowPaymentsPayment.IsStatusWord(new string('a', 33)));
+    }
+
+    /// <summary>
+    /// Builds a payment of the sample order at a moment after <see cref="T0"/>.
+    /// </summary>
+    /// <param name="word">The status word.</param>
+    /// <param name="minutes">Minutes after <see cref="T0"/>.</param>
+    /// <returns>The payment.</returns>
+    private static NowPaymentsPayment Make(string word, int minutes = 0)
+    {
+        return new NowPaymentsPayment("INV-1", "42", word, 10.5m, "USD", T0.AddMinutes(minutes));
     }
 }

@@ -4,22 +4,30 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 
-/// <summary>A gateway wired to the fake NOWPayments and a fake plugin store with sandbox settings, ready for one test.</summary>
+/// <summary>
+/// A gateway wired to the fake NOWPayments and a fake plugin store with sandbox settings, ready for one test.
+/// </summary>
 internal sealed class GatewayHarness
 {
-    /// <summary>The API key every harness is configured with; tests assert it never leaks.</summary>
+    /// <summary>
+    /// The API key every harness is configured with; tests assert it never leaks.
+    /// </summary>
     public const string ApiKey = "test-api-key-VALUE";
 
-    /// <summary>The IPN secret every harness is configured with.</summary>
+    /// <summary>
+    /// The IPN secret every harness is configured with.
+    /// </summary>
     public const string IpnSecret = "test-ipn-secret-VALUE";
 
-    /// <summary>Initializes the harness.</summary>
+    /// <summary>
+    /// Initializes the harness.
+    /// </summary>
     /// <param name="overrides">Settings to replace; a <see langword="null"/> value removes the setting.</param>
-    public GatewayHarness(IReadOnlyDictionary<string, string?>? overrides = null)
+    /// <param name="time">The clock the request timeouts run on; the system clock when omitted.</param>
+    public GatewayHarness(IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? time = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -35,25 +43,39 @@ internal sealed class GatewayHarness
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         Gateway = new NowPaymentsPaymentGateway(
-            configuration, NullLogger<NowPaymentsPaymentGateway>.Instance, new HttpClient(Handler), Store);
+            configuration, Logger, new HttpClient(Handler), Store, time ?? TimeProvider.System);
     }
 
-    /// <summary>Gets the fake NOWPayments the gateway talks to.</summary>
+    /// <summary>
+    /// Gets the fake NOWPayments the gateway talks to.
+    /// </summary>
     public FakeHttpMessageHandler Handler { get; } = new();
 
-    /// <summary>Gets the plugin store the gateway keeps payments in.</summary>
+    /// <summary>
+    /// Gets the plugin store the gateway keeps payments in.
+    /// </summary>
     public FakePluginStore Store { get; } = new();
 
-    /// <summary>Gets the gateway under test.</summary>
+    /// <summary>
+    /// Gets the logger the gateway writes to, which keeps every entry for assertions.
+    /// </summary>
+    public CapturingLogger<NowPaymentsPaymentGateway> Logger { get; } = new();
+
+    /// <summary>
+    /// Gets the gateway under test.
+    /// </summary>
     public NowPaymentsPaymentGateway Gateway { get; }
 
-    /// <summary>Builds the callback call the host would forward, carrying the harness store.</summary>
+    /// <summary>
+    /// Builds the callback call the host would forward, carrying the harness store.
+    /// </summary>
     /// <param name="body">The raw body.</param>
     /// <param name="signature">The value of the signature header, or <see langword="null"/> to send none.</param>
     /// <param name="area">The area the call is made through.</param>
     /// <param name="route">The declared route that matched.</param>
     /// <returns>The call.</returns>
-    public PluginCall CallWith(string body, string? signature, PluginArea area = PluginArea.Callback, string route = "/webhook")
+    public PluginCall CallWith(
+        string body, string? signature, PluginArea area = PluginArea.Callback, string route = "/webhook")
     {
         var headers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -79,7 +101,9 @@ internal sealed class GatewayHarness
         };
     }
 
-    /// <summary>Delivers a notification signed with the harness IPN secret.</summary>
+    /// <summary>
+    /// Delivers a notification signed with the harness IPN secret.
+    /// </summary>
     /// <param name="body">The raw body, a flat JSON object.</param>
     /// <returns>The reply.</returns>
     public Task<PluginReply> DeliverSignedAsync(string body)
@@ -87,7 +111,9 @@ internal sealed class GatewayHarness
         return Gateway.HandleAsync(CallWith(body, NowPaymentsSamples.Sign(body, IpnSecret)), CancellationToken.None);
     }
 
-    /// <summary>Builds the full configuration key of a setting, the way the SDK base class reads it.</summary>
+    /// <summary>
+    /// Builds the full configuration key of a setting, the way the SDK base class reads it.
+    /// </summary>
     /// <param name="name">The setting key.</param>
     /// <returns>The key.</returns>
     private static string Key(string name)

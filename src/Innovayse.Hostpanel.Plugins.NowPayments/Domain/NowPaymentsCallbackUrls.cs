@@ -1,11 +1,13 @@
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
-/// <summary>Builds the address NOWPayments sends payment notifications to.</summary>
+/// <summary>
+/// Builds the address NOWPayments sends payment notifications to.
+/// </summary>
 internal static class NowPaymentsCallbackUrls
 {
     /// <summary>
-    /// Builds the host's public address of a plugin callback route, <c>/api/plugins/{id}/callback{route}</c>, on the origin
-    /// of an address the host handed over (the payer's return address, which lives on the panel).
+    /// Builds the host's public address of a plugin callback route, <c>/api/plugins/{id}/callback{route}</c>, on the
+    /// origin of an address the host handed over (the payer's return address, which lives on the panel).
     /// </summary>
     /// <param name="panelAddress">An absolute address on the panel.</param>
     /// <param name="pluginId">The plugin id.</param>

@@ -4,28 +4,29 @@ using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Application;
 
-/// <summary>The ledger that keeps the reported payments in the plugin store: what it writes, reads back and refuses to read.</summary>
-public class NowPaymentsPaymentLedgerTests
+/// <summary>
+/// The ledger that keeps the reported payments in the plugin store: what it writes, reads back and refuses to read.
+/// </summary>
+public sealed class NowPaymentsPaymentLedgerTests
 {
-    /// <summary>The key the sample order is kept under.</summary>
+    /// <summary>
+    /// The key the sample order is kept under.
+    /// </summary>
     private const string StoredKey = "nowpayments:payment:INV-1";
 
-    /// <summary>A fixed starting moment.</summary>
+    /// <summary>
+    /// A fixed starting moment.
+    /// </summary>
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>The store the ledger keeps payments in.</summary>
+    /// <summary>
+    /// The store the ledger keeps payments in.
+    /// </summary>
     private readonly FakePluginStore _store = new();
 
-    /// <summary>Builds a payment of the sample order.</summary>
-    /// <param name="word">The status word.</param>
-    /// <param name="minutes">Minutes after the starting moment.</param>
-    /// <returns>The payment.</returns>
-    private static NowPaymentsPayment Make(string word, int minutes = 0)
-    {
-        return new NowPaymentsPayment("INV-1", "42", word, 10.5m, "USD", T0.AddMinutes(minutes));
-    }
-
-    /// <summary>A payment survives the trip through the store, with and without an amount, and keeps NOWPayments' own word.</summary>
+    /// <summary>
+    /// A payment survives the trip through the store, with and without an amount, and keeps NOWPayments' own word.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task RecordAsync_ThenFindAsync_RoundTrips()
@@ -43,7 +44,9 @@ public class NowPaymentsPaymentLedgerTests
         Assert.Equal("settled", readBack!.RawStatus);
     }
 
-    /// <summary>The same report twice is written once, and an older report never replaces a newer one.</summary>
+    /// <summary>
+    /// The same report twice is written once, and an older report never replaces a newer one.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task RecordAsync_RepeatedAndOlderReports_AreNotWritten()
@@ -56,15 +59,21 @@ public class NowPaymentsPaymentLedgerTests
         Assert.Equal(1, _store.Writes);
     }
 
-    /// <summary>An order nothing was reported for is found as nothing.</summary>
+    /// <summary>
+    /// An order nothing was reported for is found as nothing.
+    /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task FindAsync_UnknownOrder_IsNull()
     {
-        Assert.Null(await new NowPaymentsPaymentLedger(_store).FindAsync("INV-9", CancellationToken.None));
+        var found = await new NowPaymentsPaymentLedger(_store).FindAsync("INV-9", CancellationToken.None);
+
+        Assert.Null(found);
     }
 
-    /// <summary>Text in the store that is not in the stored form reads as nothing.</summary>
+    /// <summary>
+    /// Text in the store that is not in the stored form reads as nothing.
+    /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
@@ -77,6 +86,19 @@ public class NowPaymentsPaymentLedgerTests
     {
         await _store.SetAsync(StoredKey, text, CancellationToken.None);
 
-        Assert.Null(await new NowPaymentsPaymentLedger(_store).FindAsync("INV-1", CancellationToken.None));
+        var found = await new NowPaymentsPaymentLedger(_store).FindAsync("INV-1", CancellationToken.None);
+
+        Assert.Null(found);
+    }
+
+    /// <summary>
+    /// Builds a payment of the sample order.
+    /// </summary>
+    /// <param name="word">The status word.</param>
+    /// <param name="minutes">Minutes after the starting moment.</param>
+    /// <returns>The payment.</returns>
+    private static NowPaymentsPayment Make(string word, int minutes = 0)
+    {
+        return new NowPaymentsPayment("INV-1", "42", word, 10.5m, "USD", T0.AddMinutes(minutes));
     }
 }
