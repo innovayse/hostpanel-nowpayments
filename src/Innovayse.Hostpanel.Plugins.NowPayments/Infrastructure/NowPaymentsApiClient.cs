@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Interfaces;
@@ -24,7 +26,7 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     /// The most bytes of one answer the client reads, 256 KiB. An invoice or a payment is a few kilobytes, so a longer
     /// answer is not the one the call promises, for a success and a failure alike. An answer that announces more is
     /// refused without a byte of it being read; one that does not announce its length is dropped as soon as it passes
-    /// the limit.
+    /// the limit (see <see cref="PluginHttp.ReadBoundedAsync"/>).
     /// </summary>
     public const int MaxResponseBytes = 262_144;
 
@@ -37,11 +39,6 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     /// The media type of every request body and of the answers asked for.
     /// </summary>
     private const string JsonMediaType = "application/json";
-
-    /// <summary>
-    /// The size of one read from the answer stream, in bytes.
-    /// </summary>
-    private const int ReadChunkBytes = 8_192;
 
     /// <summary>
     /// The longest one call to NOWPayments may take before it counts as a transport failure.
@@ -64,9 +61,9 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     private readonly ILogger _logger;
 
     /// <summary>
-    /// The clock the request timeout runs on, so a test can drive it.
+    /// Sends the calls and reads the answers with a deadline and a size limit, on a clock a test can drive.
     /// </summary>
-    private readonly TimeProvider _time;
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>
     /// Initializes the client.
@@ -81,7 +78,7 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
         _http = http;
         _options = options;
         _logger = logger;
-        _time = time;
+        _pluginHttp = new PluginHttp(time);
     }
 
     /// <inheritdoc/>
@@ -115,54 +112,6 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
         return Read<NowPaymentsPaymentWire>(text, NowPaymentsOperation.GetPayment).ToDomain()
             ?? throw new NowPaymentsApiException(
                 NowPaymentsOperation.GetPayment, NowPaymentsFailureKind.UnreadableAnswer);
-    }
-
-    /// <summary>
-    /// Tells whether an answer came from the address the request was sent to. The shared HTTP client follows redirects,
-    /// and it would send the API key header on to wherever a redirect points; the final scheme, host and port must
-    /// still be the ones called before a byte of the answer is read.
-    /// </summary>
-    /// <param name="response">The answer.</param>
-    /// <param name="address">The address the request was sent to.</param>
-    /// <returns><see langword="true"/> when the answer was produced by the same scheme, host and port.</returns>
-    private static bool StaysOnHost(HttpResponseMessage response, Uri address)
-    {
-        return response.RequestMessage?.RequestUri is { IsAbsoluteUri: true } final
-            && final.Scheme == address.Scheme
-            && string.Equals(final.Host, address.Host, StringComparison.OrdinalIgnoreCase)
-            && final.Port == address.Port;
-    }
-
-    /// <summary>
-    /// Reads the body of an answer as UTF-8 text, but never more than <see cref="MaxResponseBytes"/> bytes. The answer
-    /// arrives with its headers read only (see <see cref="SendAsync"/>), so the body is still on the wire when this
-    /// starts: a body that announces more than the limit is refused with none of it read.
-    /// </summary>
-    /// <param name="content">The body of the answer.</param>
-    /// <param name="ct">Cancellation token, including the timeout of the call.</param>
-    /// <returns>The text, or <see langword="null"/> when the body is longer than the limit.</returns>
-    private static async Task<string?> ReadCappedAsync(HttpContent content, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > MaxResponseBytes)
-        {
-            return null;
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     /// <summary>
@@ -225,6 +174,22 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     }
 
     /// <summary>
+    /// Sorts a fault of the HTTP exchange into the kind a caller can act on: an answer from another address, an answer
+    /// over the size limit, or no usable answer at all (a refused or dropped connection, or a deadline).
+    /// </summary>
+    /// <param name="fault">What went wrong.</param>
+    /// <returns>The failure kind.</returns>
+    private static NowPaymentsFailureKind KindOf(PluginHttpFault fault)
+    {
+        return fault switch
+        {
+            PluginHttpFault.UnexpectedHost => NowPaymentsFailureKind.Redirected,
+            PluginHttpFault.TooLarge => NowPaymentsFailureKind.UnreadableAnswer,
+            _ => NowPaymentsFailureKind.Transport,
+        };
+    }
+
+    /// <summary>
     /// Sends a call with the API key and returns the body of a success answer.
     /// </summary>
     /// <param name="method">The HTTP method.</param>
@@ -237,7 +202,7 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     /// <returns>The response body text.</returns>
     /// <exception cref="NowPaymentsApiException">
     /// NOWPayments answered with a failure status, from another address or with too long a body, or could not be
-    /// reached in time.
+    /// reached in time. A cancellation the caller asked for stays an <see cref="OperationCanceledException"/>.
     /// </exception>
     private async Task<string> SendAsync(
         HttpMethod method, string path, NowPaymentsOperation operation, string? jsonBody, CancellationToken ct)
@@ -251,51 +216,28 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        using var timer = new CancellationTokenSource(RequestTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
+        HttpStatusCode status = default;
         try
         {
-            // The headers only: with the default the client reads the whole body into memory before it returns, which
-            // would make the limit on the body below no limit at all.
-            using var response = await _http.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            if (!StaysOnHost(response, address))
-            {
-                _logger.LogWarning(
-                    "NOWPayments {Operation} was answered from another address, so the answer was dropped",
-                    operation);
-                throw new NowPaymentsApiException(operation, NowPaymentsFailureKind.Redirected);
-            }
-
-            var text = await ReadCappedAsync(response.Content, linked.Token);
-            if (text is null)
-            {
-                _logger.LogWarning(
-                    "NOWPayments {Operation} answered with more than {MaxBytes} bytes", operation, MaxResponseBytes);
-                throw new NowPaymentsApiException(
-                    operation, NowPaymentsFailureKind.UnreadableAnswer, (int)response.StatusCode);
-            }
-
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            status = response.StatusCode;
+            PluginHttp.EnsureFinalHost(response, address);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
             }
 
-            throw Failure(operation, response.StatusCode, text);
+            throw Failure(operation, status, text);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel.
-            _logger.LogWarning("NOWPayments {Operation} timed out", operation);
-            throw new NowPaymentsApiException(operation, NowPaymentsFailureKind.Transport);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
-        {
-            // Only the type is logged and nothing is chained: the text of the fault can quote the address. An
-            // IOException is the body breaking off after the headers were read.
-            _logger.LogWarning(
-                "NOWPayments {Operation} could not reach NOWPayments: {Reason}", operation, ex.GetType().Name);
-            throw new NowPaymentsApiException(operation, NowPaymentsFailureKind.Transport);
+            // Only the fault is logged and nothing is chained: the text of a fault can quote the address.
+            _logger.LogWarning("NOWPayments {Operation} did not complete: {Fault}", operation, ex.Fault);
+            var kind = KindOf(ex.Fault);
+            var reported = kind == NowPaymentsFailureKind.UnreadableAnswer ? (int)status : 0;
+            throw new NowPaymentsApiException(operation, kind, reported);
         }
     }
 

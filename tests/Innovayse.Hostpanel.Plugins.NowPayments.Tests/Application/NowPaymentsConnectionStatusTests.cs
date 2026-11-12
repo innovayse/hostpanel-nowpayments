@@ -105,7 +105,7 @@ public sealed class NowPaymentsConnectionStatusTests
         Assert.DoesNotContain("rejected", report.Detail, StringComparison.Ordinal);
         Assert.Contains(
             harness.Logger.Entries,
-            e => e.Level == LogLevel.Warning && e.Message.Contains("timed out", StringComparison.Ordinal));
+            e => e.Level == LogLevel.Warning && e.Message.Contains("TimedOut", StringComparison.Ordinal));
     }
 
     /// <summary>

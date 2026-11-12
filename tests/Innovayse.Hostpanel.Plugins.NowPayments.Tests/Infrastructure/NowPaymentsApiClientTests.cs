@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
@@ -379,7 +380,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.DoesNotContain(ApiKey, error.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("NOWPayments GetPayment could not reach NOWPayments: HttpRequestException", warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: Transport", warning.Message);
     }
 
     /// <summary>
@@ -400,7 +401,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.DoesNotContain(BrokenContent.FaultText, error.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("NOWPayments GetPayment could not reach NOWPayments: IOException", warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: Transport", warning.Message);
     }
 
     /// <summary>
@@ -422,7 +423,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.DoesNotContain(ApiKey, error.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("NOWPayments GetPayment timed out", warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: TimedOut", warning.Message);
     }
 
     /// <summary>
@@ -467,8 +468,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.Equal(0, content.BytesRead);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal(
-            "NOWPayments GetPayment was answered from another address, so the answer was dropped", warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: UnexpectedHost", warning.Message);
     }
 
     /// <summary>
@@ -526,9 +526,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.Equal(0, content.BytesRead);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal(
-            $"NOWPayments GetPayment answered with more than {NowPaymentsApiClient.MaxResponseBytes} bytes",
-            warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: TooLarge", warning.Message);
     }
 
     /// <summary>
@@ -549,9 +547,7 @@ public sealed class NowPaymentsApiClientTests
         Assert.Equal(200, error.HttpStatus);
         Assert.InRange<long>(content.BytesRead, NowPaymentsApiClient.MaxResponseBytes, content.Length / 2);
         var warning = Assert.Single(_logger.Entries);
-        Assert.Equal(
-            $"NOWPayments GetPayment answered with more than {NowPaymentsApiClient.MaxResponseBytes} bytes",
-            warning.Message);
+        Assert.Equal("NOWPayments GetPayment did not complete: TooLarge", warning.Message);
     }
 
     /// <summary>
@@ -587,6 +583,18 @@ public sealed class NowPaymentsApiClientTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => _client.GetPaymentAsync("5077125051", cancellation.Token));
+    }
+
+    /// <summary>
+    /// The client the host gives a plugin returns a redirect answer as it is: the contract the refusal of an answer
+    /// from another address relies on.
+    /// </summary>
+    /// <returns>A task that completes when the contract check passed.</returns>
+    [Fact]
+    public Task HostClient_DoesNotFollowARedirect()
+    {
+        return PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>

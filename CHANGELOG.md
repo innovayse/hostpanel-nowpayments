@@ -6,8 +6,13 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Changed
 
+- Adopted `Hostpanel.Sdk` 3.7.0 (pinned to `[3.7.0]`).
+- The HTTP client sends, reads and checks the final host through the SDK's `PluginHttp` instead of its own bounded body read, final host check and deadline. A refused or dropped connection, a deadline and a broken body are still a transport failure, an answer from another address is still a redirect failure and an answer over 256 KiB is still an unreadable answer. The log line of a failure now names the SDK fault. The tests add the SDK's redirect contract check.
+- The payment ledger writes the first report of an order with one conditional write (`IPluginStoreAdvanced.SetIfAbsentAsync`) when the host supports it, so two simultaneous notifications cannot both be recorded as the first, and keeps a settled payment for 30 days. A host without that capability keeps the read and write path.
 - The HTTP client reads an answer only after checking that it came from the NOWPayments host that was called, so the API key header never follows a redirect, and it reads at most 256 KiB of it. A call is cut off after 30 seconds on an injected clock, a body that breaks off is a transport failure, and a failure carries a typed kind and never an inner exception or a response body.
 - A payment is declined as unknown only for a `404` with the `NOT_FOUND` code on the payment lookup. The raw status the host sees is the name of the status that was read.
 - The `NOT_FOUND` code the payment lookup reads a `404` by is the vendor's generic not found shape. NOWPayments

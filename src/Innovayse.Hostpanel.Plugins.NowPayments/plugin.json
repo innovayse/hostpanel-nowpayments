@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "nowpayments",
   "name": "NOWPayments",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Crypto payments through NOWPayments hosted invoices, with IPN signature verification.",
   "type": "Payment",
