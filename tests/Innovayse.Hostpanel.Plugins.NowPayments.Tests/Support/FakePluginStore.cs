@@ -6,12 +6,12 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 /// A stand-in for the host's plugin store: it keeps values in memory and counts the writes, so a test can tell a
 /// recorded event from a repeated one.
 /// </summary>
-internal sealed class FakePluginStore : IPluginStore
+internal class FakePluginStore : IPluginStore
 {
     /// <summary>
     /// The values written so far, by key.
     /// </summary>
-    private readonly Dictionary<string, string> _values = new();
+    protected readonly Dictionary<string, string> _values = new();
 
     /// <summary>
     /// Gets the values written so far, by key.
@@ -21,7 +21,7 @@ internal sealed class FakePluginStore : IPluginStore
     /// <summary>
     /// Gets how many times a value was written.
     /// </summary>
-    public int Writes { get; private set; }
+    public int Writes { get; protected set; }
 
     /// <inheritdoc/>
     public Task<string?> GetAsync(string key, CancellationToken ct)

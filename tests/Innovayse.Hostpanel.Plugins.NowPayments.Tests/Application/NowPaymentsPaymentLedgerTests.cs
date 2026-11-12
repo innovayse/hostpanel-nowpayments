@@ -60,6 +60,46 @@ public sealed class NowPaymentsPaymentLedgerTests
     }
 
     /// <summary>
+    /// A store with the conditional write takes the first report of an order with it, keeps an open payment without
+    /// an expiry and a settled one for thirty days, and the answers stay the same.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RecordAsync_StoreWithConditionalWrite_UsesItAndExpiresSettledPayments()
+    {
+        var store = new FakeAdvancedPluginStore();
+        var ledger = new NowPaymentsPaymentLedger(store);
+
+        Assert.True(await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
+        Assert.False(await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
+        Assert.False(await ledger.RecordAsync(Make("waiting"), CancellationToken.None));
+        Assert.Empty(store.TimesToLive);
+
+        Assert.True(await ledger.RecordAsync(Make("finished", 2), CancellationToken.None));
+
+        Assert.Equal(TimeSpan.FromDays(30), store.TimesToLive[StoredKey]);
+        Assert.Equal("finished", (await ledger.FindAsync("INV-1", CancellationToken.None))!.RawStatus);
+        Assert.Equal(4, store.ConditionalWrites);
+    }
+
+    /// <summary>
+    /// Two first reports of one order at the same time: exactly one of them is the first.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RecordAsync_TwoSimultaneousFirstReports_WriteOnce()
+    {
+        var store = new FakeAdvancedPluginStore();
+
+        var results = await Task.WhenAll(
+            new NowPaymentsPaymentLedger(store).RecordAsync(Make("waiting"), CancellationToken.None),
+            new NowPaymentsPaymentLedger(store).RecordAsync(Make("waiting"), CancellationToken.None));
+
+        Assert.Single(results, recorded => recorded);
+        Assert.Equal(1, store.Writes);
+    }
+
+    /// <summary>
     /// An order nothing was reported for is found as nothing.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
