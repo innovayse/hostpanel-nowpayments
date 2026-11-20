@@ -40,6 +40,7 @@ internal sealed class FakeAdvancedPluginStore : FakePluginStore, IPluginStoreAdv
     /// <inheritdoc/>
     public Task SetAsync(string key, string value, TimeSpan timeToLive, CancellationToken ct)
     {
+        ThrowWhenFull(key);
         _values[key] = value;
         _timesToLive[key] = timeToLive;
         Writes++;
@@ -60,11 +61,13 @@ internal sealed class FakeAdvancedPluginStore : FakePluginStore, IPluginStoreAdv
     public Task<bool> SetIfAbsentAsync(string key, string value, TimeSpan? timeToLive, CancellationToken ct)
     {
         ConditionalWrites++;
-        if (!_values.TryAdd(key, value))
+        if (_values.ContainsKey(key))
         {
             return Task.FromResult(false);
         }
 
+        ThrowWhenFull(key);
+        _values.Add(key, value);
         if (timeToLive is { } lifetime)
         {
             _timesToLive[key] = lifetime;

@@ -16,11 +16,17 @@ internal static class NowPaymentsRequests
     /// <param name="instruction">The payment to start; its order number becomes the invoice's order id.</param>
     /// <param name="currency">The fiat currency the invoice is priced in.</param>
     /// <param name="callbackUrl">The address payment notifications are sent to.</param>
+    /// <param name="options">The merchant's choices about how the invoice is priced and paid.</param>
     /// <returns>The JSON text.</returns>
-    public static string CreateInvoice(PaymentInstruction instruction, NowPaymentsCurrency currency, string callbackUrl)
+    public static string CreateInvoice(
+        PaymentInstruction instruction,
+        NowPaymentsCurrency currency,
+        string callbackUrl,
+        NowPaymentsInvoiceOptions options)
     {
         ArgumentNullException.ThrowIfNull(instruction);
         ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(options);
 
         var description = string.IsNullOrWhiteSpace(instruction.Description) ? null : instruction.Description.Trim();
         var wire = new NowPaymentsCreateInvoiceWire(
@@ -31,7 +37,10 @@ internal static class NowPaymentsRequests
             callbackUrl,
             instruction.ReturnUrl,
             instruction.ReturnUrl,
-            instruction.ReturnUrl);
+            instruction.ReturnUrl,
+            options.PayCurrency,
+            options.FixedRate ? true : null,
+            options.FeePaidByUser ? true : null);
         return JsonSerializer.Serialize(wire);
     }
 }

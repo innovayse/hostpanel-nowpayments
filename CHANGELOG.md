@@ -6,6 +6,40 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+A minor release; `minHostVersion` is unchanged and the SDK stays at 3.7.0.
+
+### Fixed
+
+- The payment store no longer fills up. Each order used one permanent key and the host's store holds 1000 keys, so after
+  1000 orders a new key threw `PluginStoreQuotaException`, nothing handled it, the notification failed and the order
+  stayed at `awaiting-notification`. A payment is now kept for 30 days, the longest time the host's store allows, so the
+  keys of finished orders free their place. This reverses 1.0.2, which kept a settled payment for good; a replayed
+  report of an order older than 30 days is now taken as a first report, and the host has settled such an order long
+  before. A store that is full anyway is handled: the notification is answered `503`, so NOWPayments sends it again, and
+  an error is logged without the secret or the body.
+- `CurrencyCode` no longer throws for a currency setting the plugin cannot price in. It answers no code and
+  `AcceptsCurrency` refuses every currency, so the host can still list the gateway. Starting a payment still refuses with
+  a message that names the setting.
+- `RefundAsync(string, long, CancellationToken)` returns a faulted task instead of throwing from the call, like the
+  other payment plugins.
+- The README no longer says the plugin store has no listing or expiry; it has both, and the ledger now uses the expiry.
+
+### Added
+
+- Three optional settings that shape every invoice: `fixed_rate` (`is_fixed_rate`), `fee_paid_by_user`
+  (`is_fee_paid_by_user`) and `pay_currency`, the one coin the payer may pay in. A setting left empty or off sends
+  nothing, so existing installs behave as before. A value that cannot be read is refused before any call.
+- A partly paid payment is logged as a warning that names the order and the payment, because it stays unpaid until the
+  merchant settles it in the NOWPayments dashboard.
+
+### Tests
+
+- The ledger keeps every payment with a time to live, frees its place after it, and reports a full store without
+  throwing; the notification answers `503` on a full store and keeps the repeat when there is room.
+- The invoice settings, the currency answers for an unusable setting and the faulted refund task.
+
 ## [1.0.2] - 2026-11-12
 
 A patch release; `minHostVersion` is unchanged.

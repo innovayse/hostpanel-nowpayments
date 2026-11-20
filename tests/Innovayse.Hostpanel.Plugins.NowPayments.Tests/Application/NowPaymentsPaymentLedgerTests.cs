@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Application;
@@ -54,56 +55,98 @@ public sealed class NowPaymentsPaymentLedgerTests
     {
         var ledger = new NowPaymentsPaymentLedger(_store);
 
-        Assert.True(await ledger.RecordAsync(Make("confirming", 5), CancellationToken.None));
-        Assert.False(await ledger.RecordAsync(Make("confirming", 5), CancellationToken.None));
-        Assert.False(await ledger.RecordAsync(Make("waiting"), CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Written, await ledger.RecordAsync(Make("confirming", 5), CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Unchanged, await ledger.RecordAsync(Make("confirming", 5), CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Unchanged, await ledger.RecordAsync(Make("waiting"), CancellationToken.None));
         Assert.Equal(1, _store.Writes);
     }
 
     /// <summary>
-    /// A store with the conditional write takes the first report of an order with it, keeps an open payment without
-    /// an expiry and a settled one without an expiry either, and the answers stay the same.
+    /// A store with the conditional write takes the first report of an order with it, and every payment written, open
+    /// or settled, first or replacing, expires after the longest time the host's store keeps a value, so the keys of
+    /// finished orders free their place in the key quota.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RecordAsync_StoreWithConditionalWrite_UsesItAndKeepsEveryPaymentWithoutAnExpiry()
+    public async Task RecordAsync_StoreWithConditionalWrite_UsesItAndGivesEveryPaymentATimeToLive()
     {
         var store = new FakeAdvancedPluginStore();
         var ledger = new NowPaymentsPaymentLedger(store);
 
-        Assert.True(await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
-        Assert.False(await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
-        Assert.False(await ledger.RecordAsync(Make("waiting"), CancellationToken.None));
-        Assert.Empty(store.TimesToLive);
+        Assert.Equal(NowPaymentsRecordOutcome.Written, await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
+        Assert.Equal(PluginStoreLimits.MaxTimeToLive, store.TimesToLive[StoredKey]);
+        Assert.Equal(NowPaymentsRecordOutcome.Unchanged, await ledger.RecordAsync(Make("confirming", 1), CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Unchanged, await ledger.RecordAsync(Make("waiting"), CancellationToken.None));
 
-        Assert.True(await ledger.RecordAsync(Make("finished", 2), CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Written, await ledger.RecordAsync(Make("finished", 2), CancellationToken.None));
 
-        Assert.Empty(store.TimesToLive);
+        Assert.Equal(PluginStoreLimits.MaxTimeToLive, store.TimesToLive[StoredKey]);
         Assert.Equal("finished", (await ledger.FindAsync("INV-1", CancellationToken.None))!.RawStatus);
         Assert.Equal(4, store.ConditionalWrites);
     }
 
     /// <summary>
-    /// A settled payment is still kept after the longest time the host's store keeps a value, so a replayed or late
-    /// report of it, settled or older, is answered from it: nothing is written and the settled payment stays, instead
-    /// of the report being taken for the first of the order.
+    /// After the retention time a payment is gone from the store, so its place in the key quota is free again, and a
+    /// late report of the order is kept as the first one.
     /// </summary>
-    /// <param name="word">The status word of the report that comes late.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RecordAsync_AfterTheRetentionTime_TheKeyIsFreeAgain()
+    {
+        var store = new FakeAdvancedPluginStore { KeyLimit = 1 };
+        var ledger = new NowPaymentsPaymentLedger(store);
+        await ledger.RecordAsync(Make("finished", 2), CancellationToken.None);
+        var other = new NowPaymentsPayment("INV-2", "43", "waiting", 5m, "USD", T0);
+        Assert.Equal(NowPaymentsRecordOutcome.StoreFull, await ledger.RecordAsync(other, CancellationToken.None));
+
+        store.Elapse(PluginStoreLimits.MaxTimeToLive);
+
+        Assert.Null(await ledger.FindAsync("INV-1", CancellationToken.None));
+        Assert.Equal(NowPaymentsRecordOutcome.Written, await ledger.RecordAsync(other, CancellationToken.None));
+        Assert.Equal(other, await ledger.FindAsync("INV-2", CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A store that holds the most keys it may refuses the first report of a new order: the ledger answers that the
+    /// store is full instead of throwing, and writes nothing.
+    /// </summary>
+    /// <param name="advanced">Whether the store has the optional capabilities of the host's store.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("finished")]
-    [InlineData("confirming")]
-    public async Task RecordAsync_ALateReportOfASettledPayment_IsAnsweredFromTheKeptPayment(string word)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecordAsync_StoreAtItsKeyLimit_ReportsStoreFullAndWritesNothing(bool advanced)
+    {
+        FakePluginStore store = advanced ? new FakeAdvancedPluginStore() : new FakePluginStore();
+        var ledger = new NowPaymentsPaymentLedger(store);
+        await ledger.RecordAsync(Make("waiting"), CancellationToken.None);
+        store.KeyLimit = store.Values.Count;
+        var writes = store.Writes;
+        var other = new NowPaymentsPayment("INV-2", "43", "waiting", 5m, "USD", T0);
+
+        var outcome = await ledger.RecordAsync(other, CancellationToken.None);
+
+        Assert.Equal(NowPaymentsRecordOutcome.StoreFull, outcome);
+        Assert.Equal(writes, store.Writes);
+        Assert.Null(await ledger.FindAsync("INV-2", CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A full store still takes the newer report of an order it already keeps, because replacing a value never needs a
+    /// new key.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RecordAsync_StoreAtItsKeyLimit_StillReplacesAKeptPayment()
     {
         var store = new FakeAdvancedPluginStore();
         var ledger = new NowPaymentsPaymentLedger(store);
-        await ledger.RecordAsync(Make("finished", 2), CancellationToken.None);
+        await ledger.RecordAsync(Make("waiting"), CancellationToken.None);
+        store.KeyLimit = store.Values.Count;
 
-        store.Elapse(PluginStoreLimits.MaxTimeToLive + TimeSpan.FromDays(1));
-        var written = await ledger.RecordAsync(Make(word, word == "finished" ? 2 : 1), CancellationToken.None);
+        var outcome = await ledger.RecordAsync(Make("finished", 2), CancellationToken.None);
 
-        Assert.False(written);
-        Assert.Equal(1, store.Writes);
+        Assert.Equal(NowPaymentsRecordOutcome.Written, outcome);
         Assert.Equal("finished", (await ledger.FindAsync("INV-1", CancellationToken.None))!.RawStatus);
     }
 
@@ -120,7 +163,7 @@ public sealed class NowPaymentsPaymentLedgerTests
             new NowPaymentsPaymentLedger(store).RecordAsync(Make("waiting"), CancellationToken.None),
             new NowPaymentsPaymentLedger(store).RecordAsync(Make("waiting"), CancellationToken.None));
 
-        Assert.Single(results, recorded => recorded);
+        Assert.Single(results, outcome => outcome == NowPaymentsRecordOutcome.Written);
         Assert.Equal(1, store.Writes);
     }
 

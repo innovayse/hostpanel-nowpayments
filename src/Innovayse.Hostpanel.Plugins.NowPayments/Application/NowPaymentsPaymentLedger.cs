@@ -1,6 +1,7 @@
 using System.Globalization;
 using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
+using Innovayse.Hostpanel.Plugins.NowPayments.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 
@@ -31,6 +32,13 @@ internal sealed class NowPaymentsPaymentLedger
     /// The round-trip date and time format the update time is stored in.
     /// </summary>
     private const string RoundTripFormat = "O";
+
+    /// <summary>
+    /// How long a payment is kept: the longest time to live the host's store allows. A key that expires frees its
+    /// place in the key quota, so the number of kept payments is bounded by the orders of one retention period instead
+    /// of growing with the whole history.
+    /// </summary>
+    private static readonly TimeSpan Retention = PluginStoreLimits.MaxTimeToLive;
 
     /// <summary>
     /// The plugin-wide store the host provides.
@@ -64,9 +72,9 @@ internal sealed class NowPaymentsPaymentLedger
     /// conditional write when the host's store supports it (<see cref="IPluginStoreAdvanced"/>), so two simultaneous
     /// first reports cannot both be written. Replacing a kept report is a read and a write on any store, so two
     /// simultaneous later reports may both pass the check; the later write is the one NOWPayments sent last in
-    /// practice, and a poll corrects the rest. A payment is never written with a time to live, a settled one included: the
-    /// kept payment is what tells a replayed or late report of a settled payment from a first one, so it must not
-    /// expire.
+    /// practice, and a poll corrects the rest. A payment is written with <see cref="Retention"/> as its time to live
+    /// when the store supports one, a settled one included. After that time the order reads as not reported, so a
+    /// replayed report of it is kept as a first one; the host has settled the order long before that.
     /// </summary>
     /// <param name="payment">
     /// The payment to keep. It must come from a verified notification or a lookup, where every text field is already
@@ -76,27 +84,36 @@ internal sealed class NowPaymentsPaymentLedger
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <see langword="true"/> when the payment was written, <see langword="false"/> when a newer or equal report is
-    /// kept.
+    /// <see cref="NowPaymentsRecordOutcome.Written"/> when the payment was written,
+    /// <see cref="NowPaymentsRecordOutcome.Unchanged"/> when a newer or equal report is kept, and
+    /// <see cref="NowPaymentsRecordOutcome.StoreFull"/> when the store refused a new key because it is full.
     /// </returns>
-    public async Task<bool> RecordAsync(NowPaymentsPayment payment, CancellationToken ct)
+    public async Task<NowPaymentsRecordOutcome> RecordAsync(NowPaymentsPayment payment, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(payment);
         var key = KeyPrefix + payment.OrderId;
         var text = ToStoredText(payment);
-        if (await TryClaimAsync(key, text, ct))
+        try
         {
-            return true;
-        }
+            if (await TryClaimAsync(key, text, ct))
+            {
+                return NowPaymentsRecordOutcome.Written;
+            }
 
-        var kept = await FindAsync(payment.OrderId, ct);
-        if (!payment.Supersedes(kept) || payment == kept)
+            var kept = await FindAsync(payment.OrderId, ct);
+            if (!payment.Supersedes(kept) || payment == kept)
+            {
+                return NowPaymentsRecordOutcome.Unchanged;
+            }
+
+            await WriteAsync(key, text, ct);
+            return NowPaymentsRecordOutcome.Written;
+        }
+        catch (PluginStoreQuotaException)
         {
-            return false;
+            // The store is full: the caller decides what that means for its answer.
+            return NowPaymentsRecordOutcome.StoreFull;
         }
-
-        await _store.SetAsync(key, text, ct);
-        return true;
     }
 
     /// <summary>
@@ -109,11 +126,12 @@ internal sealed class NowPaymentsPaymentLedger
     /// <returns>
     /// <see langword="true"/> when this call wrote the value; <see langword="false"/> when the key existed.
     /// </returns>
+    /// <exception cref="PluginStoreQuotaException">The key is new and the store is full.</exception>
     private async Task<bool> TryClaimAsync(string key, string text, CancellationToken ct)
     {
         if (_store is IPluginStoreAdvanced advanced)
         {
-            return await advanced.SetIfAbsentAsync(key, text, null, ct);
+            return await advanced.SetIfAbsentAsync(key, text, Retention, ct);
         }
 
         if (await _store.GetAsync(key, ct) is not null)
@@ -123,6 +141,21 @@ internal sealed class NowPaymentsPaymentLedger
 
         await _store.SetAsync(key, text, ct);
         return true;
+    }
+
+    /// <summary>
+    /// Replaces the value of a key, with <see cref="Retention"/> as its time to live when the store supports one.
+    /// </summary>
+    /// <param name="key">The store key.</param>
+    /// <param name="text">The stored text.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the value is saved.</returns>
+    /// <exception cref="PluginStoreQuotaException">The key expired meanwhile, is new again and the store is full.</exception>
+    private Task WriteAsync(string key, string text, CancellationToken ct)
+    {
+        return _store is IPluginStoreAdvanced advanced
+            ? advanced.SetAsync(key, text, Retention, ct)
+            : _store.SetAsync(key, text, ct);
     }
 
     /// <summary>

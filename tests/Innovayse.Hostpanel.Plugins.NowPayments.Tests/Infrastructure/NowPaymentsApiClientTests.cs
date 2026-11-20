@@ -85,6 +85,7 @@ public sealed class NowPaymentsApiClientTests
             Instruction,
             NowPaymentsCurrencies.FromAlpha("EUR")!,
             "https://panel.example/api/plugins/nowpayments/callback/webhook",
+            new NowPaymentsInvoiceOptions(false, false, null),
             CancellationToken.None);
 
         Assert.Equal(NowPaymentsSamples.InvoiceUrl, invoice.Url);
@@ -604,6 +605,10 @@ public sealed class NowPaymentsApiClientTests
     private Task<NowPaymentsInvoice> CreateInvoiceAsync()
     {
         return _client.CreateInvoiceAsync(
-            Instruction, NowPaymentsCurrencies.FromAlpha("EUR")!, "https://panel.example/cb", CancellationToken.None);
+            Instruction,
+            NowPaymentsCurrencies.FromAlpha("EUR")!,
+            "https://panel.example/cb",
+            new NowPaymentsInvoiceOptions(false, false, null),
+            CancellationToken.None);
     }
 }

@@ -23,7 +23,8 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 /// NOWPayments crypto payment gateway plugin. A payment is a NOWPayments invoice: the payer is redirected to
 /// NOWPayments' hosted invoice page and pays in the coin of their choice. NOWPayments reports every change of the
 /// payment to the callback route declared in <c>plugin.json</c> (<see cref="IPluginEndpoints"/>); the plugin verifies
-/// the HMAC SHA-512 signature of the notification, keeps the payment in the plugin store under the order number, and
+/// the HMAC SHA-512 signature of the notification, keeps the payment in the plugin store under the order number for
+/// 30 days (a full store makes the plugin answer 503, so NOWPayments sends the notification again), and
 /// the host's status poll reads it from there (a payment that has not finished is also asked about at NOWPayments, so
 /// a lost notification does not strand it). The plugin does not refund: a crypto refund is a manual payout from the
 /// merchant's wallet, so <see cref="RefundAsync(string, long, CancellationToken)"/> refuses instead of pretending. It
@@ -50,6 +51,13 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// The currency used until an administrator picks another, so a fresh install charges nothing unexpected.
     /// </summary>
     private const string DefaultCurrency = "USD";
+
+    /// <summary>
+    /// What <see cref="CurrencyCode"/> answers while the currency setting names a currency the plugin does not price
+    /// invoices in. The property cannot answer nothing, so this is a placeholder only: <see cref="AcceptsCurrency"/>
+    /// answers false for every currency in that state, whatever the placeholder is.
+    /// </summary>
+    private const string NoCurrency = "";
 
     /// <summary>
     /// The media type of every notification answer: NOWPayments reads only the status.
@@ -105,6 +113,17 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// The HTTP status of an answer to a notification that cannot be trusted or verified.
     /// </summary>
     private const int BadRequestStatus = (int)HttpStatusCode.BadRequest;
+
+    /// <summary>
+    /// The HTTP status of an answer to a genuine notification that could not be kept for now. It is not a 2xx, so
+    /// NOWPayments sends the notification again later, when the store has room.
+    /// </summary>
+    private const int ServiceUnavailableStatus = (int)HttpStatusCode.ServiceUnavailable;
+
+    /// <summary>
+    /// The body of the answer given while the plugin store is full; it names nothing but the retry.
+    /// </summary>
+    private const string StoreFull = "Try again later";
 
     /// <summary>
     /// The error code of the problem answered for a call that is not the declared callback route.
@@ -180,7 +199,23 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <inheritdoc/>
-    public string CurrencyCode => ConfiguredCurrency().Numeric;
+    /// <remarks>
+    /// Never throws, so the host can list gateways whatever is saved: a currency setting the plugin cannot price
+    /// invoices in answers a placeholder, <see cref="AcceptsCurrency"/> refuses every currency, and
+    /// <see cref="CreatePaymentAsync"/> refuses the payment with a message that names the setting.
+    /// </remarks>
+    public string CurrencyCode => ConfiguredCurrency()?.Numeric ?? NoCurrency;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only the one currency the setting names is accepted. While the setting names a currency the plugin does not
+    /// price invoices in, no currency is accepted, so the host does not offer the gateway for any invoice. Never
+    /// throws.
+    /// </remarks>
+    public bool AcceptsCurrency(string currencyNumeric)
+    {
+        return ConfiguredCurrency() is { } currency && currency.Numeric == currencyNumeric;
+    }
 
     /// <inheritdoc/>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
@@ -204,8 +239,9 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         var mode = ConfiguredMode();
         var invoice = await CreateClient(mode).CreateInvoiceAsync(
             instruction,
-            ConfiguredCurrency(),
+            RequireCurrency(),
             NowPaymentsCallbackUrls.For(returnUri, PluginId, WebhookRoute),
+            ConfiguredInvoiceOptions(),
             ct);
 
         // The payer is sent to whatever address NOWPayments names; only the invoice host of this environment may be
@@ -241,7 +277,8 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
             try
             {
                 var current = await CreateClient(ConfiguredMode()).GetPaymentAsync(payment.PaymentId, ct);
-                if (current.OrderId == gatewayOrderId && await _ledger.RecordAsync(current, ct))
+                if (current.OrderId == gatewayOrderId
+                    && await _ledger.RecordAsync(current, ct) == NowPaymentsRecordOutcome.Written)
                 {
                     payment = current;
                 }
@@ -303,12 +340,13 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">
-    /// Always: a crypto refund is a manual payout, never made by this plugin.
-    /// </exception>
+    /// <remarks>
+    /// Always answers a faulted task holding a <see cref="NotSupportedException"/>, as the other payment plugins do: a
+    /// crypto refund is a manual payout, never made by this plugin.
+    /// </remarks>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        throw new NotSupportedException(RefundNotSupported);
+        return Task.FromException<string>(new NotSupportedException(RefundNotSupported));
     }
 
     /// <inheritdoc/>
@@ -354,16 +392,49 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
             return Text(OkStatus, Acknowledged);
         }
 
-        if (await _ledger.RecordAsync(payment, ct))
+        switch (await _ledger.RecordAsync(payment, ct))
         {
-            Logger.LogInformation(
-                "NOWPayments payment {PaymentId} of order {OrderId} is {Status}",
-                payment.PaymentId,
-                payment.OrderId,
-                payment.Status);
+            case NowPaymentsRecordOutcome.StoreFull:
+                // Not acknowledged: NOWPayments sends the notification again, and by then a kept payment has expired.
+                Logger.LogError(
+                    "The plugin store is full, so NOWPayments payment {PaymentId} of order {OrderId} was not kept",
+                    payment.PaymentId,
+                    payment.OrderId);
+                return Text(ServiceUnavailableStatus, StoreFull);
+            case NowPaymentsRecordOutcome.Written:
+                LogRecorded(payment);
+                break;
+            case NowPaymentsRecordOutcome.Unchanged:
+                break;
+            default:
+                throw new InvalidOperationException("Unmapped record outcome.");
         }
 
         return Text(OkStatus, Acknowledged);
+    }
+
+    /// <summary>
+    /// Logs a payment that was kept. A partly paid payment is a warning, because it never becomes paid on its own: the
+    /// payer sent less than the price and only the merchant can settle it in the NOWPayments dashboard.
+    /// </summary>
+    /// <param name="payment">The payment that was kept.</param>
+    private void LogRecorded(NowPaymentsPayment payment)
+    {
+        if (payment.Status == NowPaymentsPaymentStatus.PartiallyPaid)
+        {
+            Logger.LogWarning(
+                "NOWPayments payment {PaymentId} of order {OrderId} was only partly paid and stays unpaid until it is "
+                + "settled in the NOWPayments dashboard",
+                payment.PaymentId,
+                payment.OrderId);
+            return;
+        }
+
+        Logger.LogInformation(
+            "NOWPayments payment {PaymentId} of order {OrderId} is {Status}",
+            payment.PaymentId,
+            payment.OrderId,
+            payment.Status);
     }
 
     /// <summary>
@@ -418,32 +489,93 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// </exception>
     private NowPaymentsMode ConfiguredMode()
     {
-        var raw = GetConfig(NowPaymentsConfigKeys.Sandbox)?.Trim();
+        return ConfiguredFlag(NowPaymentsConfigKeys.Sandbox, true) ? NowPaymentsMode.Sandbox : NowPaymentsMode.Live;
+    }
+
+    /// <summary>
+    /// Reads a <c>true</c> or <c>false</c> setting.
+    /// </summary>
+    /// <param name="key">The setting key.</param>
+    /// <param name="whenEmpty">What an empty or missing setting means.</param>
+    /// <returns>The value of the setting, or <paramref name="whenEmpty"/> when it is empty.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The setting holds something other than <c>true</c> or <c>false</c>.
+    /// </exception>
+    private bool ConfiguredFlag(string key, bool whenEmpty)
+    {
+        var raw = GetConfig(key)?.Trim();
         if (string.IsNullOrEmpty(raw))
         {
-            return NowPaymentsMode.Sandbox;
+            return whenEmpty;
         }
 
-        return bool.TryParse(raw, out var sandbox)
-            ? (sandbox ? NowPaymentsMode.Sandbox : NowPaymentsMode.Live)
-            : throw new InvalidOperationException(
-                $"NOWPayments: the '{NowPaymentsConfigKeys.Sandbox}' setting must be 'true' or 'false'.");
+        return bool.TryParse(raw, out var flag)
+            ? flag
+            : throw new InvalidOperationException($"NOWPayments: the '{key}' setting must be 'true' or 'false'.");
+    }
+
+    /// <summary>
+    /// Reads the settings that shape every invoice: the fixed rate, the fees paid by the payer and the one coin the
+    /// payer may use.
+    /// </summary>
+    /// <returns>The options; the defaults leave every one of them to NOWPayments.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A flag is not <c>true</c> or <c>false</c>, or the coin is not written
+    /// as NOWPayments writes a coin code.
+    /// </exception>
+    private NowPaymentsInvoiceOptions ConfiguredInvoiceOptions()
+    {
+        var coin = GetConfig(NowPaymentsConfigKeys.PayCurrency)?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(coin))
+        {
+            coin = null;
+        }
+        else if (!NowPaymentsInvoiceOptions.IsPayCurrencyCode(coin))
+        {
+            throw new InvalidOperationException(
+                $"NOWPayments: the '{NowPaymentsConfigKeys.PayCurrency}' setting must be a coin code such as 'btc'.");
+        }
+
+        return new NowPaymentsInvoiceOptions(
+            ConfiguredFlag(NowPaymentsConfigKeys.FixedRate, false),
+            ConfiguredFlag(NowPaymentsConfigKeys.FeePaidByUser, false),
+            coin);
     }
 
     /// <summary>
     /// Reads the <c>currency</c> setting, defaulting to US dollars.
     /// </summary>
+    /// <returns>The alphabetic currency code, as saved or the default.</returns>
+    private string ConfiguredCurrencyCode()
+    {
+        var raw = GetConfig(NowPaymentsConfigKeys.Currency);
+        return string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw.Trim();
+    }
+
+    /// <summary>
+    /// Finds the currency the <c>currency</c> setting names.
+    /// </summary>
+    /// <returns>
+    /// The currency, or <see langword="null"/> when the setting names one the plugin does not price invoices in.
+    /// </returns>
+    private NowPaymentsCurrency? ConfiguredCurrency()
+    {
+        return NowPaymentsCurrencies.FromAlpha(ConfiguredCurrencyCode());
+    }
+
+    /// <summary>
+    /// Reads the <c>currency</c> setting for a payment, which cannot be started without a currency the plugin prices
+    /// invoices in.
+    /// </summary>
     /// <returns>The currency.</returns>
     /// <exception cref="InvalidOperationException">
     /// The setting names a currency the plugin does not price invoices in.
     /// </exception>
-    private NowPaymentsCurrency ConfiguredCurrency()
+    private NowPaymentsCurrency RequireCurrency()
     {
-        var raw = GetConfig(NowPaymentsConfigKeys.Currency);
-        var alpha = string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw.Trim();
-        return NowPaymentsCurrencies.FromAlpha(alpha)
+        return ConfiguredCurrency()
             ?? throw new InvalidOperationException(
-                $"NOWPayments: '{alpha}' is not a currency this plugin prices invoices in.");
+                $"NOWPayments: '{ConfiguredCurrencyCode()}' is not a currency this plugin prices invoices in.");
     }
 
     /// <summary>

@@ -63,15 +63,69 @@ public sealed class NowPaymentsConfigurationTests
     }
 
     /// <summary>
-    /// A currency the plugin does not offer is refused, and a missing one defaults to US dollars.
+    /// A currency the plugin does not offer never throws out of the property the host reads while listing gateways: it
+    /// answers no code, and no invoice currency is accepted.
     /// </summary>
     [Fact]
-    public void CurrencyCode_UnknownCurrencyThrows_MissingDefaultsToUsd()
+    public void CurrencyCode_UnknownCurrency_AnswersNothingAndAcceptsNoCurrency()
     {
         var unknown = new GatewayHarness(new Dictionary<string, string?> { [NowPaymentsConfigKeys.Currency] = "BTC" });
+
+        Assert.Equal(string.Empty, unknown.Gateway.CurrencyCode);
+        Assert.False(unknown.Gateway.AcceptsCurrency("840"));
+        Assert.False(unknown.Gateway.AcceptsCurrency(string.Empty));
+    }
+
+    /// <summary>
+    /// A missing currency defaults to US dollars, and only that currency is accepted.
+    /// </summary>
+    [Fact]
+    public void AcceptsCurrency_MissingCurrency_AcceptsOnlyUsDollars()
+    {
         var missing = new GatewayHarness(new Dictionary<string, string?> { [NowPaymentsConfigKeys.Currency] = null });
 
-        Assert.Throws<InvalidOperationException>(() => unknown.Gateway.CurrencyCode);
         Assert.Equal("840", missing.Gateway.CurrencyCode);
+        Assert.True(missing.Gateway.AcceptsCurrency("840"));
+        Assert.False(missing.Gateway.AcceptsCurrency("978"));
+    }
+
+    /// <summary>
+    /// A payment cannot be started while the currency setting names a currency the plugin does not offer, and the
+    /// message names the setting.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_UnknownCurrency_Throws()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [NowPaymentsConfigKeys.Currency] = "BTC" });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
+
+        Assert.Contains("BTC", error.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// An invoice setting that cannot be read is refused before any call, and the message names the setting.
+    /// </summary>
+    /// <param name="key">The setting key.</param>
+    /// <param name="value">The unusable value.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(NowPaymentsConfigKeys.FixedRate, "maybe")]
+    [InlineData(NowPaymentsConfigKeys.FeePaidByUser, "yes")]
+    [InlineData(NowPaymentsConfigKeys.PayCurrency, "b")]
+    [InlineData(NowPaymentsConfigKeys.PayCurrency, "bit coin")]
+    [InlineData(NowPaymentsConfigKeys.PayCurrency, "btc,eth")]
+    public async Task CreatePaymentAsync_UnreadableInvoiceSetting_Throws(string key, string value)
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [key] = value });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
+
+        Assert.Contains(key, error.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
     }
 }
