@@ -30,7 +30,7 @@ Status mapping to the SDK:
 |---|---|
 | `finished` | **Paid**, with the payment id as transaction id and the invoiced amount and currency, which the host compares with the invoice. A finished payment whose amount or currency cannot be read, or whose amount is not a whole number of minor units (it is never rounded), stays pending. The raw status the host sees is the name of the status the plugin read (for example `PartiallyPaid`), and `Unknown` for a word it does not know. |
 | `waiting`, `confirming`, `confirmed`, `sending` | Pending |
-| `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. |
+| `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. The notification is logged as a warning that names the order and the payment, so the merchant gets a signal. |
 | `failed`, `expired`, `refunded` | Declined |
 | anything else | Pending: an unknown status can never count as paid |
 
@@ -58,7 +58,10 @@ Configured on the Integrations page after installing the plugin.
 | `api_key` | secret | yes | API key of the NOWPayments account. Stored encrypted by the host and never logged. |
 | `ipn_secret` | secret | yes | IPN secret key generated in the NOWPayments dashboard. Stored encrypted by the host and never logged. |
 | `sandbox` | boolean, default `true` | no | On sends every call to the sandbox environment and moves no real coins. An empty value means sandbox; any value other than `true` or `false` is refused, so a typo cannot reach live coins. |
-| `currency` | select (23 fiat currencies) | yes | The one fiat currency invoices are priced in. The host offers NOWPayments only for invoices in this currency. |
+| `currency` | select (23 fiat currencies) | yes | The one fiat currency invoices are priced in. The host offers NOWPayments only for invoices in this currency. A currency this plugin does not offer makes it accept no currency, so the host does not offer it at all, and a payment is refused with a message that names the setting. |
+| `fixed_rate` | boolean, default `false` | no | Sends `is_fixed_rate` with every invoice, so the amount of coins the payer owes is fixed when the invoice is created. Off sends nothing and leaves the choice to NOWPayments. A value other than `true` or `false` is refused. |
+| `fee_paid_by_user` | boolean, default `false` | no | Sends `is_fee_paid_by_user`, so the network and conversion fees are added to what the payer owes and the merchant receives the full price. Off sends nothing. A value other than `true` or `false` is refused. |
+| `pay_currency` | text | no | Sends `pay_currency`, the one coin the payer may pay in, written as NOWPayments writes it (for example `btc` or `usdttrc20`; upper case is lowered). Empty lets the payer choose among the coins enabled in the account. A value that is not 2 to 20 letters or digits is refused; whether the coin is enabled is checked by NOWPayments when the invoice is created. |
 
 Use sandbox keys while the switch is on and live keys with it off; NOWPayments issues separate accounts for each.
 
@@ -93,14 +96,18 @@ What the plugin does with a delivery:
 - The SDK gives a callback no way to settle a payment, so the notification itself never decides a payment's state: the
   host's status poll reads what the verified notifications kept.
 - Each order keeps one small entry in the plugin store (the order number, the payment id, the status word, the amount and the
-  time). The store has no listing or expiry, and a finished entry is what answers the host's later polls and what keeps a
-  replayed older notification from reopening the payment, so entries are never removed. The store grows by one entry per
-  order, a few hundred bytes each.
+  time). The host's store holds at most 1000 keys and can expire a key, so every entry is written with the longest time to
+  live the store allows, 30 days, and the key of an order frees its place after that. The entry answers the host's later
+  polls and keeps a replayed older notification from reopening the payment while it lives. An order whose entry has expired
+  reads as not reported, which the host never meets in practice because it has settled the order long before. The store
+  therefore holds the orders of the last 30 days and not of the whole history. If it is full anyway, a genuine notification
+  is answered `503` with the text `Try again later` and an error is logged, so NOWPayments sends it again, and by then an
+  older entry has expired. A host without the expiring store keeps every entry for good and can fill up.
 
 ## Refunds
 
 Crypto refunds are manual: the merchant sends the coins back from their wallet or the NOWPayments dashboard. The plugin does
-not implement them. `RefundAsync` throws `NotSupportedException` and calls nothing, so the host can never record a refund
+not implement them. `RefundAsync` returns a task faulted with `NotSupportedException` and calls nothing, so the host can never record a refund
 that did not happen. Refund the payer by hand, then record it in the panel.
 
 The plugin does not implement `IPaymentCancelPlugin` either: NOWPayments has no call that cancels an invoice.
@@ -188,6 +195,7 @@ Confirm it with a sandbox account before going live:
 - `GET /v1/merchant/coins` answers `200` for a good API key and `401` or `403` for a bad one; the plugin's Test Connection
   depends on it.
 - The notification address built from the return address is reachable by NOWPayments from the internet.
+- `POST /v1/invoice` accepts `is_fixed_rate`, `is_fee_paid_by_user` and `pay_currency` as the vendor's API documentation lists them, and refuses a coin the merchant has not enabled with an error the plugin raises as a refusal.
 
 ## Brand assets
 

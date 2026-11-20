@@ -84,9 +84,13 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     /// <inheritdoc/>
     /// <exception cref="NowPaymentsApiException">NOWPayments refused the call or could not be reached.</exception>
     public async Task<NowPaymentsInvoice> CreateInvoiceAsync(
-        PaymentInstruction instruction, NowPaymentsCurrency currency, string callbackUrl, CancellationToken ct)
+        PaymentInstruction instruction,
+        NowPaymentsCurrency currency,
+        string callbackUrl,
+        NowPaymentsInvoiceOptions options,
+        CancellationToken ct)
     {
-        var body = NowPaymentsRequests.CreateInvoice(instruction, currency, callbackUrl);
+        var body = NowPaymentsRequests.CreateInvoice(instruction, currency, callbackUrl, options);
         var text = await SendAsync(
             HttpMethod.Post, NowPaymentsEndpoints.Invoice, NowPaymentsOperation.CreateInvoice, body, ct);
         return Read<NowPaymentsInvoiceWire>(text, NowPaymentsOperation.CreateInvoice).ToDomain();

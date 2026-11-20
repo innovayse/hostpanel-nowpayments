@@ -27,8 +27,13 @@ internal sealed class GatewayHarness
     /// </summary>
     /// <param name="overrides">Settings to replace; a <see langword="null"/> value removes the setting.</param>
     /// <param name="time">The clock the request timeouts run on; the system clock when omitted.</param>
-    public GatewayHarness(IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? time = null)
+    /// <param name="store">The plugin store the gateway keeps payments in; a plain in-memory one when omitted.</param>
+    public GatewayHarness(
+        IReadOnlyDictionary<string, string?>? overrides = null,
+        TimeProvider? time = null,
+        FakePluginStore? store = null)
     {
+        Store = store ?? new FakePluginStore();
         var settings = new Dictionary<string, string?>
         {
             [Key(NowPaymentsConfigKeys.ApiKey)] = ApiKey,
@@ -54,7 +59,7 @@ internal sealed class GatewayHarness
     /// <summary>
     /// Gets the plugin store the gateway keeps payments in.
     /// </summary>
-    public FakePluginStore Store { get; } = new();
+    public FakePluginStore Store { get; }
 
     /// <summary>
     /// Gets the logger the gateway writes to, which keeps every entry for assertions.

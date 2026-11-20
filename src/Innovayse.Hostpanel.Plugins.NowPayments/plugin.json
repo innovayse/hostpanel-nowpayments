@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "nowpayments",
   "name": "NOWPayments",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Crypto payments through NOWPayments hosted invoices, with IPN signature verification.",
   "type": "Payment",
@@ -86,6 +86,29 @@
         { "value": "USD", "label": "USD" },
         { "value": "ZAR", "label": "ZAR" }
       ]
+    },
+    {
+      "key": "fixed_rate",
+      "label": "setting.fixedRate",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "setting.fixedRate.help"
+    },
+    {
+      "key": "fee_paid_by_user",
+      "label": "setting.feePaidByUser",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "setting.feePaidByUser.help"
+    },
+    {
+      "key": "pay_currency",
+      "label": "setting.payCurrency",
+      "type": "text",
+      "required": false,
+      "description": "setting.payCurrency.help"
     }
   ],
   "locales": {
@@ -97,7 +120,13 @@
       "setting.sandbox": "Sandbox",
       "setting.sandbox.help": "On sends every call to NOWPayments' test environment and moves no real coins. Switch it off only with live keys.",
       "setting.currency": "Currency",
-      "setting.currency.help": "The one fiat currency this plugin prices invoices in. Invoices in any other currency are not offered NOWPayments. The payer still pays in the coin they choose."
+      "setting.currency.help": "The one fiat currency this plugin prices invoices in. Invoices in any other currency are not offered NOWPayments. The payer still pays in the coin they choose.",
+      "setting.fixedRate": "Fixed rate",
+      "setting.fixedRate.help": "Fixes the exchange rate when the invoice is created, so the amount of coins the payer owes does not move while they pay. Off leaves the choice to NOWPayments.",
+      "setting.feePaidByUser": "Payer pays the fees",
+      "setting.feePaidByUser.help": "Adds the network and conversion fees to what the payer owes, so you receive the full price. Off leaves the choice to NOWPayments.",
+      "setting.payCurrency": "Coin",
+      "setting.payCurrency.help": "Optional. The one coin the payer may pay in, written as NOWPayments writes it, for example btc or usdttrc20. Empty lets the payer choose among the coins you enabled."
     },
     "ru": {
       "setting.apiKey": "API-ключ",
@@ -107,7 +136,13 @@
       "setting.sandbox": "Песочница",
       "setting.sandbox.help": "Когда включено, все запросы идут в тестовую среду NOWPayments и реальные монеты не двигаются. Выключайте только с боевыми ключами.",
       "setting.currency": "Валюта",
-      "setting.currency.help": "Единственная фиатная валюта, в которой плагин выставляет счета. Счета в другой валюте не получают NOWPayments. Плательщик по-прежнему платит выбранной им монетой."
+      "setting.currency.help": "Единственная фиатная валюта, в которой плагин выставляет счета. Счета в другой валюте не получают NOWPayments. Плательщик по-прежнему платит выбранной им монетой.",
+      "setting.fixedRate": "Фиксированный курс",
+      "setting.fixedRate.help": "Фиксирует курс при создании счёта, поэтому сумма в монетах не меняется, пока плательщик платит. Если выключено, решает NOWPayments.",
+      "setting.feePaidByUser": "Комиссию платит плательщик",
+      "setting.feePaidByUser.help": "Добавляет комиссии сети и конвертации к сумме к оплате, так что вы получаете полную цену. Если выключено, решает NOWPayments.",
+      "setting.payCurrency": "Монета",
+      "setting.payCurrency.help": "Необязательно. Единственная монета, которой может платить плательщик, в написании NOWPayments, например btc или usdttrc20. Пусто: плательщик выбирает среди включённых вами монет."
     },
     "hy": {
       "setting.apiKey": "API բանալի",
@@ -117,7 +152,13 @@
       "setting.sandbox": "Sandbox",
       "setting.sandbox.help": "Միացված լինելու դեպքում բոլոր հարցումները գնում են NOWPayments-ի փորձարկման միջավայր և իրական մետաղադրամներ չեն տեղափոխվում։ Անջատեք միայն իրական բանալիներով։",
       "setting.currency": "Արժույթ",
-      "setting.currency.help": "Միակ ֆիատ արժույթը, որով plugin-ը հաշիվներ է դուրս գրում։ Այլ արժույթով հաշիվներին NOWPayments չի առաջարկվում։ Վճարողը շարունակում է վճարել իր ընտրած մետաղադրամով։"
+      "setting.currency.help": "Միակ ֆիատ արժույթը, որով plugin-ը հաշիվներ է դուրս գրում։ Այլ արժույթով հաշիվներին NOWPayments չի առաջարկվում։ Վճարողը շարունակում է վճարել իր ընտրած մետաղադրամով։",
+      "setting.fixedRate": "Ֆիքսված փոխարժեք",
+      "setting.fixedRate.help": "Հաշիվը ստեղծելիս ֆիքսում է փոխարժեքը, որպեսզի վճարման ընթացքում մետաղադրամների գումարը չփոխվի։ Անջատված լինելու դեպքում որոշում է NOWPayments-ը։",
+      "setting.feePaidByUser": "Վճարողը վճարում է միջնորդավճարները",
+      "setting.feePaidByUser.help": "Ցանցի և փոխարկման միջնորդավճարները ավելացնում է վճարողի գումարին, որպեսզի դուք ստանաք ամբողջ գինը։ Անջատված լինելու դեպքում որոշում է NOWPayments-ը։",
+      "setting.payCurrency": "Մետաղադրամ",
+      "setting.payCurrency.help": "Ըստ ցանկության։ Միակ մետաղադրամը, որով վճարողը կարող է վճարել, գրված այնպես, ինչպես գրում է NOWPayments-ը, օրինակ btc կամ usdttrc20։ Դատարկ լինելու դեպքում վճարողն ընտրում է ձեր միացրած մետաղադրամներից։"
     }
   }
 }

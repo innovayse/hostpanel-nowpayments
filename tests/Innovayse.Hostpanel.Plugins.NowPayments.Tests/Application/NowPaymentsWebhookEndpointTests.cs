@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Innovayse.Hostpanel.Plugins.NowPayments.Tests.Support;
+using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Application;
 
@@ -274,6 +275,56 @@ public sealed class NowPaymentsWebhookEndpointTests
                 Assert.DoesNotContain(signature, e.Message, StringComparison.Ordinal);
                 Assert.DoesNotContain(NowPaymentsSamples.PaymentId, e.Message, StringComparison.Ordinal);
             });
+    }
+
+    /// <summary>
+    /// A genuine notification that the full plugin store cannot keep is not acknowledged: the answer is a 503, so
+    /// NOWPayments sends it again, an error is logged without the secret or the body, and once the store has room the
+    /// repeat is kept.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_StoreFull_AnswersUnavailableAndKeepsTheRepeatWhenThereIsRoom()
+    {
+        var store = new FakeAdvancedPluginStore { KeyLimit = 0 };
+        var harness = new GatewayHarness(store: store);
+        var body = NowPaymentsSamples.Payment("finished");
+
+        var refused = await harness.DeliverSignedAsync(body);
+
+        Assert.Equal(503, refused.Status);
+        Assert.Equal("Try again later", TextOf(refused));
+        Assert.Empty(store.Values);
+        Assert.Contains(harness.Logger.Entries, e => e.Level == LogLevel.Error);
+        Assert.All(
+            harness.Logger.Entries,
+            e => Assert.DoesNotContain(GatewayHarness.IpnSecret, e.Message, StringComparison.Ordinal));
+
+        store.KeyLimit = null;
+        var repeated = await harness.DeliverSignedAsync(body);
+
+        Assert.Equal(200, repeated.Status);
+        Assert.Contains("finished", store.Values[StoredKey], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A partly paid notification is acknowledged, kept and logged as a warning that names the order and the payment,
+    /// because it never becomes paid on its own and the merchant has to settle it.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_PartiallyPaid_IsKeptAndLoggedAsAWarning()
+    {
+        var harness = new GatewayHarness();
+
+        var reply = await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("partially_paid"));
+
+        Assert.Equal(200, reply.Status);
+        Assert.Contains("partially_paid", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        var warning = Assert.Single(harness.Logger.Entries, e => e.Level == LogLevel.Warning);
+        Assert.Contains("partly paid", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(NowPaymentsSamples.OrderId, warning.Message, StringComparison.Ordinal);
+        Assert.Contains(NowPaymentsSamples.PaymentId, warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

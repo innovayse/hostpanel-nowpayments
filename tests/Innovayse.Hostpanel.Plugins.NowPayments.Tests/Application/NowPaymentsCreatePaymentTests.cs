@@ -191,6 +191,72 @@ public sealed class NowPaymentsCreatePaymentTests
     }
 
     /// <summary>
+    /// With no invoice setting saved the invoice leaves the rate, the fees and the coin to NOWPayments: none of the
+    /// three is sent.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_NoInvoiceSettings_SendsNoneOfThem()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
+
+        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        Assert.False(body.RootElement.TryGetProperty("is_fixed_rate", out _));
+        Assert.False(body.RootElement.TryGetProperty("is_fee_paid_by_user", out _));
+        Assert.False(body.RootElement.TryGetProperty("pay_currency", out _));
+    }
+
+    /// <summary>
+    /// The fixed rate, the fees paid by the payer and the one coin are sent when the merchant turned them on, the coin
+    /// in lower case.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_InvoiceSettings_AreSentWithTheInvoice()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?>
+            {
+                [NowPaymentsConfigKeys.FixedRate] = "true",
+                [NowPaymentsConfigKeys.FeePaidByUser] = "TRUE",
+                [NowPaymentsConfigKeys.PayCurrency] = " USDTTRC20 ",
+            });
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
+
+        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        Assert.True(body.RootElement.GetProperty("is_fixed_rate").GetBoolean());
+        Assert.True(body.RootElement.GetProperty("is_fee_paid_by_user").GetBoolean());
+        Assert.Equal("usdttrc20", body.RootElement.GetProperty("pay_currency").GetString());
+    }
+
+    /// <summary>
+    /// A switch saved as false is the same as one never saved: it is not sent.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_SwitchesSavedAsFalse_AreNotSent()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?>
+            {
+                [NowPaymentsConfigKeys.FixedRate] = "false",
+                [NowPaymentsConfigKeys.FeePaidByUser] = "false",
+            });
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
+
+        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        Assert.False(body.RootElement.TryGetProperty("is_fixed_rate", out _));
+        Assert.False(body.RootElement.TryGetProperty("is_fee_paid_by_user", out _));
+    }
+
+    /// <summary>
     /// The gateway prices in the configured currency and reports its numeric code to the host.
     /// </summary>
     [Fact]

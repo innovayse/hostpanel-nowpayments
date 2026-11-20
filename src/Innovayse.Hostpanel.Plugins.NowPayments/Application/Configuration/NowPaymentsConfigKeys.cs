@@ -24,4 +24,19 @@ internal static class NowPaymentsConfigKeys
     /// The alphabetic ISO 4217 fiat currency invoices are priced in.
     /// </summary>
     public const string Currency = "currency";
+
+    /// <summary>
+    /// Whether the exchange rate of an invoice is fixed when it is created; <c>true</c> or <c>false</c>, off when empty.
+    /// </summary>
+    public const string FixedRate = "fixed_rate";
+
+    /// <summary>
+    /// Whether the payer pays the fees on top of the price; <c>true</c> or <c>false</c>, off when empty.
+    /// </summary>
+    public const string FeePaidByUser = "fee_paid_by_user";
+
+    /// <summary>
+    /// The one coin the payer may pay in, as NOWPayments writes it (for example <c>btc</c>); empty lets the payer choose.
+    /// </summary>
+    public const string PayCurrency = "pay_currency";
 }

@@ -132,6 +132,12 @@ public sealed class PluginManifestTests
         Assert.Equal(PluginSettingType.Boolean, settings[NowPaymentsConfigKeys.Sandbox].Type);
         Assert.Equal("true", settings[NowPaymentsConfigKeys.Sandbox].Default);
         Assert.Equal(PluginSettingType.Select, settings[NowPaymentsConfigKeys.Currency].Type);
+        Assert.Equal(PluginSettingType.Boolean, settings[NowPaymentsConfigKeys.FixedRate].Type);
+        Assert.False(settings[NowPaymentsConfigKeys.FixedRate].Required);
+        Assert.Equal(PluginSettingType.Boolean, settings[NowPaymentsConfigKeys.FeePaidByUser].Type);
+        Assert.False(settings[NowPaymentsConfigKeys.FeePaidByUser].Required);
+        Assert.Equal(PluginSettingType.Text, settings[NowPaymentsConfigKeys.PayCurrency].Type);
+        Assert.False(settings[NowPaymentsConfigKeys.PayCurrency].Required);
     }
 
     /// <summary>
@@ -147,6 +153,9 @@ public sealed class PluginManifestTests
             NowPaymentsConfigKeys.IpnSecret,
             NowPaymentsConfigKeys.Sandbox,
             NowPaymentsConfigKeys.Currency,
+            NowPaymentsConfigKeys.FixedRate,
+            NowPaymentsConfigKeys.FeePaidByUser,
+            NowPaymentsConfigKeys.PayCurrency,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);
