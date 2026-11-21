@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+A minor release. `minHostVersion` stays 0.8.0 and the SDK stays at 3.11.0. A host that does not fill the new values yet keeps the behaviour of 1.2.0.
+
+### Changed
+
+- The notification address sent as `ipn_callback_url` is now the callback base the host states in `PaymentInstruction.CallbackBaseUrl` plus the route of the webhook, so the plugin no longer guesses the panel address. A base that is not an absolute `https` address without user info, query or fragment is refused before NOWPayments is called. A host that states no base keeps the old behaviour: the address is built on the origin of the payer's return address. That fallback is transitional and is removed once the host fills `CallbackBaseUrl` (host issue 1356).
+
+### Added
+
+- A notification that is verified and kept now asks the host to read the order straight away (`IPluginHostPaymentApi.RequestOrderReadAsync`, with the gateway order id the notification carries), so the invoice is settled without waiting for the next scheduled read. The request is only a hint: the host decides the state through the status read, the plugin never marks anything paid. A repeated notification, one that cannot be kept because the store is full and one with a bad signature ask for nothing. A host without the capability is not asked, and a request that fails is logged as a warning without changing the answer to NOWPayments.
+
 ## [1.2.0] - 2026-11-21
 
 A minor release. The SDK moves from 3.7.0 to 3.11.0, and `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin now calls `PluginMoney`, and because with its own legacy refund override removed the type fails to load on an older host, where that member is abstract.

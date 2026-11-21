@@ -74,6 +74,44 @@ public sealed class NowPaymentsCreatePaymentTests
     }
 
     /// <summary>
+    /// A host that states its callback base is believed: the notification address is the base plus the route, with a
+    /// trailing slash trimmed, whatever the return address is.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithCallbackBaseUrl_BuildsTheNotificationAddressOnIt()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
+
+        await harness.Gateway.CreatePaymentAsync(
+            Instruction with { CallbackBaseUrl = "https://api.panel.example/api/plugins/nowpayments/callback/" },
+            CancellationToken.None);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        Assert.Equal(
+            "https://api.panel.example/api/plugins/nowpayments/callback/webhook",
+            body.RootElement.GetProperty("ipn_callback_url").GetString());
+    }
+
+    /// <summary>
+    /// A callback base that is not an absolute https address is refused before any call, never guessed around.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_HttpCallbackBaseUrl_IsRefused()
+    {
+        var harness = new GatewayHarness();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Gateway.CreatePaymentAsync(
+                Instruction with { CallbackBaseUrl = "http://panel.example/api/plugins/nowpayments/callback" },
+                CancellationToken.None));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A blank description is left out of the invoice.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>

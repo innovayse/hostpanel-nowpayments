@@ -328,6 +328,92 @@ public sealed class NowPaymentsWebhookEndpointTests
     }
 
     /// <summary>
+    /// A first report asks the host to read the order once, by the gateway order id the notification carries.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_KeptNotification_AsksTheHostToReadTheOrder()
+    {
+        var harness = new GatewayHarness();
+        var host = new RecordingPaymentHost();
+
+        var reply = await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("finished"), host);
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal(NowPaymentsSamples.OrderId, Assert.Single(host.RequestedOrders));
+    }
+
+    /// <summary>
+    /// A repeat of a kept report changes nothing, so it asks the host for nothing.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_RepeatedNotification_DoesNotAskTheHostAgain()
+    {
+        var harness = new GatewayHarness();
+        var host = new RecordingPaymentHost();
+        var body = NowPaymentsSamples.Payment("finished");
+
+        await harness.DeliverSignedAsync(body, host);
+        await harness.DeliverSignedAsync(body, host);
+
+        Assert.Single(host.RequestedOrders);
+    }
+
+    /// <summary>
+    /// A notification the full store cannot keep is refused and asks the host for nothing.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_StoreFull_DoesNotAskTheHost()
+    {
+        var host = new RecordingPaymentHost();
+        var full = new GatewayHarness(store: new FakeAdvancedPluginStore { KeyLimit = 0 });
+
+        var refused = await full.DeliverSignedAsync(NowPaymentsSamples.Payment("finished"), host);
+
+        Assert.Equal(503, refused.Status);
+        Assert.Empty(host.RequestedOrders);
+    }
+
+    /// <summary>
+    /// A notification signed with another secret is refused and asks the host for nothing.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_ForgedNotification_DoesNotAskTheHost()
+    {
+        var host = new RecordingPaymentHost();
+        var harness = new GatewayHarness();
+        var body = NowPaymentsSamples.Payment("finished");
+
+        var forged = await harness.Gateway.HandleAsync(
+            harness.CallWith(body, NowPaymentsSamples.Sign(body, "another-secret"), host: host),
+            CancellationToken.None);
+
+        Assert.Equal(400, forged.Status);
+        Assert.Empty(host.RequestedOrders);
+    }
+
+    /// <summary>
+    /// A host that fails the request does not change the acknowledgement: the payment is already kept, and the failure
+    /// is logged as a warning.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_HostRequestFails_StillAcknowledgesAndLogsAWarning()
+    {
+        var harness = new GatewayHarness();
+        var host = new RecordingPaymentHost { Failure = new InvalidOperationException("host is down") };
+
+        var reply = await harness.DeliverSignedAsync(NowPaymentsSamples.Payment("finished"), host);
+
+        Assert.Equal(200, reply.Status);
+        Assert.Contains("finished", harness.Store.Values[StoredKey], StringComparison.Ordinal);
+        Assert.Contains(harness.Logger.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    /// <summary>
     /// Reads the text of a raw reply.
     /// </summary>
     /// <param name="reply">The reply.</param>
