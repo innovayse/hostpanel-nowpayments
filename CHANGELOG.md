@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+A minor release. The SDK moves from 3.7.0 to 3.11.0, and `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin now calls `PluginMoney`, and because with its own legacy refund override removed the type fails to load on an older host, where that member is abstract.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.11.0.
+- The price of an invoice is written and read with `PluginMoney` of the SDK. The plugin's own minor unit digits per currency and its power of ten arithmetic are removed, so the digits of a currency now come from the SDK. The currency list stays, because it is the list offered in the manifest, and it keeps the numeric code the host sends.
+- The old `RefundAsync(string, long, CancellationToken)` override is removed. The refusal, with its explanation that a crypto refund is a manual payout, now sits on `RefundAsync(RefundInstruction, CancellationToken)`, the overload the host calls, and still comes back as a faulted task.
+
 ## [1.1.0] - 2026-11-20
 
 A minor release; `minHostVersion` is unchanged and the SDK stays at 3.7.0.

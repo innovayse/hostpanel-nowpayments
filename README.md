@@ -11,7 +11,7 @@ the panel with a signed IPN notification, which the plugin verifies before it tr
 plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `nowpayments`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -38,7 +38,7 @@ The raw status the host sees is the name of the status the plugin read, with two
 words and not NOWPayments statuses: `awaiting-notification` for an order no notification has arrived for, and
 `not-found` for a payment id NOWPayments does not know.
 
-Amounts: the host's minor units are converted with the currency's ISO 4217 exponent into the decimal `price_amount`. The
+Amounts: the host's minor units are converted into the decimal `price_amount`, and back, with `PluginMoney` of the SDK, which knows the ISO 4217 minor unit of each currency. The
 payer pays in crypto, but the invoice, the paid amount the host checks and the numeric currency code are all in the fiat
 currency.
 

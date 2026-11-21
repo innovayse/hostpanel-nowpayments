@@ -1,3 +1,6 @@
+using System.Globalization;
+using Hostpanel.Sdk.Plugins.Payment;
+
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
 /// <summary>
@@ -14,31 +17,31 @@ internal static class NowPaymentsCurrencies
     /// <summary>
     /// Every fiat currency the plugin offers.
     /// </summary>
-    private static readonly NowPaymentsCurrency[] Supported =
+    internal static readonly IReadOnlyList<NowPaymentsCurrency> All =
     [
-        new("AUD", "036", 2),
-        new("BRL", "986", 2),
-        new("CAD", "124", 2),
-        new("CHF", "756", 2),
-        new("CNY", "156", 2),
-        new("CZK", "203", 2),
-        new("DKK", "208", 2),
-        new("EUR", "978", 2),
-        new("GBP", "826", 2),
-        new("HKD", "344", 2),
-        new("INR", "356", 2),
-        new("JPY", "392", 0),
-        new("MXN", "484", 2),
-        new("NOK", "578", 2),
-        new("NZD", "554", 2),
-        new("PLN", "985", 2),
-        new("RUB", "643", 2),
-        new("SEK", "752", 2),
-        new("SGD", "702", 2),
-        new("TRY", "949", 2),
-        new("UAH", "980", 2),
-        new("USD", "840", 2),
-        new("ZAR", "710", 2),
+        new("AUD", "036"),
+        new("BRL", "986"),
+        new("CAD", "124"),
+        new("CHF", "756"),
+        new("CNY", "156"),
+        new("CZK", "203"),
+        new("DKK", "208"),
+        new("EUR", "978"),
+        new("GBP", "826"),
+        new("HKD", "344"),
+        new("INR", "356"),
+        new("JPY", "392"),
+        new("MXN", "484"),
+        new("NOK", "578"),
+        new("NZD", "554"),
+        new("PLN", "985"),
+        new("RUB", "643"),
+        new("SEK", "752"),
+        new("SGD", "702"),
+        new("TRY", "949"),
+        new("UAH", "980"),
+        new("USD", "840"),
+        new("ZAR", "710"),
     ];
 
     /// <summary>
@@ -58,11 +61,12 @@ internal static class NowPaymentsCurrencies
     /// <returns>The currency, or <see langword="null"/> when it is not offered.</returns>
     public static NowPaymentsCurrency? FromAlpha(string? alpha)
     {
-        return Supported.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.OrdinalIgnoreCase));
+        return All.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
-    /// Writes an amount in minor units as the decimal amount NOWPayments takes as <c>price_amount</c>.
+    /// Writes an amount in minor units as the decimal amount NOWPayments takes as <c>price_amount</c>, with the digits of
+    /// the currency's minor unit from <see cref="PluginMoney"/>.
     /// </summary>
     /// <param name="amountMinor">The amount in the host's minor units; positive.</param>
     /// <param name="currency">The currency of the amount.</param>
@@ -71,12 +75,9 @@ internal static class NowPaymentsCurrencies
     public static decimal ToAmount(long amountMinor, NowPaymentsCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        if (amountMinor <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(amountMinor), amountMinor, "An amount must be positive.");
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amountMinor);
 
-        return amountMinor / Pow10(currency.MinorExponent);
+        return decimal.Parse(PluginMoney.ToDecimalText(amountMinor, currency.Alpha), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -92,31 +93,14 @@ internal static class NowPaymentsCurrencies
     public static long? ToMinor(decimal amount, NowPaymentsCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        var scale = Pow10(currency.MinorExponent);
 
-        // Checked before the multiplication, which would overflow a decimal for an absurd amount.
-        if (Math.Abs(amount) > long.MaxValue / scale)
+        try
+        {
+            return PluginMoney.ToMinorUnits(amount.ToString(CultureInfo.InvariantCulture), currency.Alpha);
+        }
+        catch (Exception error) when (error is FormatException or OverflowException)
         {
             return null;
         }
-
-        var scaled = amount * scale;
-        return scaled == decimal.Truncate(scaled) ? (long)scaled : null;
-    }
-
-    /// <summary>
-    /// Gets ten to the power of a small non-negative exponent as an exact decimal.
-    /// </summary>
-    /// <param name="exponent">The exponent.</param>
-    /// <returns>The power.</returns>
-    private static decimal Pow10(int exponent)
-    {
-        var result = 1m;
-        for (var i = 0; i < exponent; i++)
-        {
-            result *= 10m;
-        }
-
-        return result;
     }
 }
