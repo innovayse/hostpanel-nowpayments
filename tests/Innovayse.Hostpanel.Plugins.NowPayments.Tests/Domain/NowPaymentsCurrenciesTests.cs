@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.NowPayments.Tests.Domain;
@@ -82,5 +83,18 @@ public sealed class NowPaymentsCurrenciesTests
         Assert.Equal("840", NowPaymentsCurrencies.FromAlpha("usd")!.Numeric);
         Assert.Null(NowPaymentsCurrencies.FromAlpha("BTC"));
         Assert.Null(NowPaymentsCurrencies.FromAlpha(null));
+    }
+
+    /// <summary>
+    /// Every offered currency is known to the SDK by both of its codes, with the same minor unit for each.
+    /// </summary>
+    [Fact]
+    public void Supported_Currencies_AreKnownToTheSdkByBothCodes()
+    {
+        Assert.NotEmpty(NowPaymentsCurrencies.All);
+        Assert.All(NowPaymentsCurrencies.All, c => Assert.True(PluginMoney.TryGetMinorUnitDigits(c.Alpha, out _)));
+        Assert.All(
+            NowPaymentsCurrencies.All,
+            c => Assert.Equal(PluginMoney.GetMinorUnitDigits(c.Alpha), PluginMoney.GetMinorUnitDigits(c.Numeric)));
     }
 }

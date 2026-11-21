@@ -27,8 +27,8 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 /// 30 days (a full store makes the plugin answer 503, so NOWPayments sends the notification again), and
 /// the host's status poll reads it from there (a payment that has not finished is also asked about at NOWPayments, so
 /// a lost notification does not strand it). The plugin does not refund: a crypto refund is a manual payout from the
-/// merchant's wallet, so <see cref="RefundAsync(string, long, CancellationToken)"/> refuses instead of pretending. It
-/// does not implement <see cref="IPaymentCancelPlugin"/>: NOWPayments has no call that cancels an invoice. It
+/// merchant's wallet, so <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> refuses instead of
+/// pretending. It does not implement <see cref="IPaymentCancelPlugin"/>: NOWPayments has no call that cancels an invoice. It
 /// implements <see cref="IPluginStatus"/> so the admin's Test Connection makes a real authenticated call instead of a
 /// status query that needs no key. The notification address is built on the origin of the payer's return address, so
 /// the panel API must be served from the same origin as the pages the payer returns to. Configured from the admin
@@ -344,8 +344,11 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// Always answers a faulted task holding a <see cref="NotSupportedException"/>, as the other payment plugins do: a
     /// crypto refund is a manual payout, never made by this plugin.
     /// </remarks>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
+    /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
+    public Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(instruction);
+
         return Task.FromException<string>(new NotSupportedException(RefundNotSupported));
     }
 
