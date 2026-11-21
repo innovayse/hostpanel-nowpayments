@@ -68,9 +68,11 @@ Use sandbox keys while the switch is on and live keys with it off; NOWPayments i
 ## IPN notifications
 
 The plugin declares one callback route in `plugin.json` (`api.callbacks`, with the `endpoints` capability) and receives it
-through `IPluginEndpoints`. Every invoice carries the callback address, built on the origin of the payer's return address
-(the panel API must be served from the same origin as the pages the payer returns to; a panel whose API lives on another
-origin cannot receive notifications):
+through `IPluginEndpoints`. Every invoice carries the callback address: the callback base the host states for the plugin
+(`PaymentInstruction.CallbackBaseUrl`, an absolute `https` address) plus the route. A host that does not state it yet gets
+an address built on the origin of the payer's return address (the panel API must then be served from the same origin as the
+pages the payer returns to; a panel whose API lives on another origin cannot receive notifications). This fallback is
+transitional and is removed once the host fills `CallbackBaseUrl` (host issue 1356):
 
 ```text
 https://<your panel>/api/plugins/nowpayments/callback/webhook
@@ -94,7 +96,10 @@ What the plugin does with a delivery:
 - A verified body the plugin cannot tie to an order (no numeric payment id, no usable order number, no update time) is
   answered `200` and dropped, so NOWPayments does not keep resending it.
 - The SDK gives a callback no way to settle a payment, so the notification itself never decides a payment's state: the
-  host's status poll reads what the verified notifications kept.
+  host's status poll reads what the verified notifications kept. A first or changed report also asks the host to read the
+  order now (`IPluginHostPaymentApi.RequestOrderReadAsync`, by the order number), which only brings the read forward. A
+  repeat, a full store and a bad signature ask for nothing, a host without the capability is not asked, and a failed
+  request is logged without changing the answer.
 - Each order keeps one small entry in the plugin store (the order number, the payment id, the status word, the amount and the
   time). The host's store holds at most 1000 keys and can expire a key, so every entry is written with the longest time to
   live the store allows, 30 days, and the key of an order frees its place after that. The entry answers the host's later

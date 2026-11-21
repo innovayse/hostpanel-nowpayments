@@ -3,6 +3,7 @@ using System.Text;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Host;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
@@ -30,8 +31,10 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 /// merchant's wallet, so <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> refuses instead of
 /// pretending. It does not implement <see cref="IPaymentCancelPlugin"/>: NOWPayments has no call that cancels an invoice. It
 /// implements <see cref="IPluginStatus"/> so the admin's Test Connection makes a real authenticated call instead of a
-/// status query that needs no key. The notification address is built on the origin of the payer's return address, so
-/// the panel API must be served from the same origin as the pages the payer returns to. Configured from the admin
+/// status query that needs no key. The notification address is the host's callback base plus the route; a host that
+/// does not state it yet gets an address built on the origin of the payer's return address, so its panel API must be
+/// served from the same origin as the pages the payer returns to. A notification that was kept also asks the host to
+/// read the order, when the host offers <see cref="IPluginHostPaymentApi"/>. Configured from the admin
 /// Integrations page through the <c>integration:nowpayments:*</c> settings.
 /// </summary>
 public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginEndpoints, IPluginStatus
@@ -222,7 +225,8 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
-        // https only: the payer is sent back to this address, and it also names the panel NOWPayments reports to.
+        // https only: the payer is sent back to this address, and for a host that states no callback base it also
+        // names the panel NOWPayments reports to.
         if (!Uri.TryCreate(instruction.ReturnUrl, UriKind.Absolute, out var returnUri)
             || returnUri.Scheme != Uri.UriSchemeHttps)
         {
@@ -240,7 +244,7 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         var invoice = await CreateClient(mode).CreateInvoiceAsync(
             instruction,
             RequireCurrency(),
-            NowPaymentsCallbackUrls.For(returnUri, PluginId, WebhookRoute),
+            NowPaymentsCallbackUrls.For(instruction.CallbackBaseUrl, returnUri, PluginId, WebhookRoute),
             ConfiguredInvoiceOptions(),
             ct);
 
@@ -358,7 +362,8 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// the body reports under its order number (a late report never replaces a newer one) and answers the plain text
     /// acknowledgement NOWPayments waits for: 200 for an accepted or repeated notification, 400 for one that is not
     /// genuine or when no IPN secret is saved. A verified body the plugin cannot tie to an order is acknowledged and
-    /// dropped, as a non 2xx answer would only make NOWPayments send it again.
+    /// dropped, as a non 2xx answer would only make NOWPayments send it again. A first or changed report also asks the
+    /// host to read the order (<see cref="IPluginHostPaymentApi"/>); a repeat or a full store asks for nothing.
     /// </remarks>
     public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
     {
@@ -406,6 +411,7 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
                 return Text(ServiceUnavailableStatus, StoreFull);
             case NowPaymentsRecordOutcome.Written:
                 LogRecorded(payment);
+                await RequestOrderReadAsync(call.Host, payment, ct);
                 break;
             case NowPaymentsRecordOutcome.Unchanged:
                 break;
@@ -414,6 +420,38 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         }
 
         return Text(OkStatus, Acknowledged);
+    }
+
+    /// <summary>
+    /// Tells the host that an order probably changed, so it reads the order now instead of at its next scheduled pass.
+    /// It is a hint and never settles anything: the host asks <see cref="GetStatusAsync(string, CancellationToken)"/>
+    /// and records what that answers. A host without <see cref="IPluginHostPaymentApi"/> is not asked, and a request
+    /// that fails is logged and does not change the acknowledgement, because the payment is already kept and the host
+    /// also reads pending orders on its own schedule.
+    /// </summary>
+    /// <param name="host">The host API of the call.</param>
+    /// <param name="payment">The payment that was kept.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the request has been made or skipped.</returns>
+    private async Task RequestOrderReadAsync(IPluginHostApi host, NowPaymentsPayment payment, CancellationToken ct)
+    {
+        if (host is not IPluginHostPaymentApi paymentHost)
+        {
+            return;
+        }
+
+        try
+        {
+            await paymentHost.RequestOrderReadAsync(payment.OrderId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(
+                ex,
+                "The host could not be asked to read order {OrderId} after NOWPayments payment {PaymentId}",
+                payment.OrderId,
+                payment.PaymentId);
+        }
     }
 
     /// <summary>

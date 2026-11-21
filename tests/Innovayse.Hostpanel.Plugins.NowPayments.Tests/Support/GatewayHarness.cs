@@ -1,6 +1,7 @@
 using System.Text;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Host;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application;
 using Innovayse.Hostpanel.Plugins.NowPayments.Application.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -78,9 +79,14 @@ internal sealed class GatewayHarness
     /// <param name="signature">The value of the signature header, or <see langword="null"/> to send none.</param>
     /// <param name="area">The area the call is made through.</param>
     /// <param name="route">The declared route that matched.</param>
+    /// <param name="host">The host API the call carries; a host that refuses every member when omitted.</param>
     /// <returns>The call.</returns>
     public PluginCall CallWith(
-        string body, string? signature, PluginArea area = PluginArea.Callback, string route = "/webhook")
+        string body,
+        string? signature,
+        PluginArea area = PluginArea.Callback,
+        string route = "/webhook",
+        IPluginHostApi? host = null)
     {
         var headers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -98,7 +104,7 @@ internal sealed class GatewayHarness
             Route = route,
             Language = "en",
             Caller = new PluginCaller { UserRef = "callback" },
-            Host = new FakePluginHost(),
+            Host = host ?? new FakePluginHost(),
             Store = Store,
             Headers = headers,
             Body = Encoding.UTF8.GetBytes(body),
@@ -110,10 +116,12 @@ internal sealed class GatewayHarness
     /// Delivers a notification signed with the harness IPN secret.
     /// </summary>
     /// <param name="body">The raw body, a flat JSON object.</param>
+    /// <param name="host">The host API the call carries; a host that refuses every member when omitted.</param>
     /// <returns>The reply.</returns>
-    public Task<PluginReply> DeliverSignedAsync(string body)
+    public Task<PluginReply> DeliverSignedAsync(string body, IPluginHostApi? host = null)
     {
-        return Gateway.HandleAsync(CallWith(body, NowPaymentsSamples.Sign(body, IpnSecret)), CancellationToken.None);
+        var call = CallWith(body, NowPaymentsSamples.Sign(body, IpnSecret), host: host);
+        return Gateway.HandleAsync(call, CancellationToken.None);
     }
 
     /// <summary>
