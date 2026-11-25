@@ -156,7 +156,7 @@ src/Innovayse.Hostpanel.Plugins.NowPayments/
   Application/       NowPaymentsPaymentGateway (the entry point), status mapping, the payment ledger, Configuration/ (setting keys), Exceptions/, Interfaces/ (the ports: INowPaymentsApi and the IPN verifier and parser)
   Infrastructure/    NowPaymentsApiClient, request bodies, endpoints, Dtos/ (NOWPayments JSON), Configuration/, Webhooks/ (signature check and IPN parser)
   plugin.json        the manifest shipped in the package
-  assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the brand's official square app icon, PNG)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
 design/              the editable SVG source of every image (not packaged)
 tests/Innovayse.Hostpanel.Plugins.NowPayments.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -204,10 +204,10 @@ Confirm it with a sandbox account before going live:
 
 ## Brand assets
 
-The NOWPayments name and logo belong to their owner. The plugin icon and the images in `screenshots/` and `design/` show the
+The NOWPayments name and logo belong to their owner. The plugin icon is the official square app icon of NOWPayments, as its website publishes it. The images in `screenshots/` and `design/` show the
 official wordmark, unaltered in shape and colour and placed on a dark background with clear space around it, only to identify
 the integration; this is not an endorsement. The wordmark comes from the official website, `https://nowpayments.io/images/logo/logo.svg`
-(no separate brand kit page could be found). The icon adds only a title and a dark backdrop to that file.
+(no separate brand kit page could be found).
 
 ## License
 
