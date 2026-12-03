@@ -50,4 +50,18 @@ public sealed class NowPaymentsEndpointsTests
     {
         Assert.Equal(path, NowPaymentsEndpoints.Payment(paymentId));
     }
+
+    /// <summary>
+    /// The minimum amount query names the coin on both sides and the fiat currency in lower case, each escaped.
+    /// </summary>
+    [Fact]
+    public void MinimumAmount_NamesTheCoinAndTheFiatCurrency()
+    {
+        Assert.Equal(
+            "/v1/min-amount?currency_from=btc&currency_to=btc&fiat_equivalent=usd",
+            NowPaymentsEndpoints.MinimumAmount("btc", "USD"));
+        Assert.Equal(
+            "/v1/min-amount?currency_from=a%26b&currency_to=a%26b&fiat_equivalent=eur",
+            NowPaymentsEndpoints.MinimumAmount("a&b", "EUR"));
+    }
 }

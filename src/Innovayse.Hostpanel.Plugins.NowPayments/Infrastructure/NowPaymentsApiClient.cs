@@ -105,6 +105,19 @@ internal sealed class NowPaymentsApiClient : INowPaymentsApi
     }
 
     /// <inheritdoc/>
+    /// <exception cref="NowPaymentsApiException">NOWPayments refused the call or could not be reached.</exception>
+    public async Task<decimal?> GetMinimumAmountAsync(string coin, NowPaymentsCurrency currency, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Get,
+            NowPaymentsEndpoints.MinimumAmount(coin, currency.Alpha),
+            NowPaymentsOperation.GetMinimumAmount,
+            null,
+            ct);
+        return Read<NowPaymentsMinAmountWire>(text, NowPaymentsOperation.GetMinimumAmount).FiatEquivalent;
+    }
+
+    /// <inheritdoc/>
     /// <exception cref="NowPaymentsApiException">
     /// NOWPayments refused the call, did not know the payment, could not be reached, or answered with a payment the
     /// plugin cannot read.

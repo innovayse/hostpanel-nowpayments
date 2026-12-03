@@ -13,7 +13,9 @@ internal static class NowPaymentsPaymentStatusMapper
     /// <summary>
     /// Maps a payment. Only a finished payment with a readable invoiced amount and currency is paid. A partially paid
     /// payment is pending and never paid: the payer sent less than the price, and only a person can settle that. A
-    /// refunded payment is declined, as the SDK defines. Everything NOWPayments has not finished, and every status this
+    /// refund that follows a finished payment is a reversal, which the SDK reports as its own state; a refund of a payment
+    /// that never finished is declined. A failed payment is declined with the one reason NOWPayments lets the plugin
+    /// state, a processing error, since it gives no cause of its own. Everything NOWPayments has not finished, and every status this
     /// plugin does not know, is pending, so an unknown word can never count as success. The raw status of the result is
     /// the name of the status that was read, never a word the server chose, whatever the state.
     /// </summary>
@@ -27,7 +29,14 @@ internal static class NowPaymentsPaymentStatusMapper
         return status switch
         {
             NowPaymentsPaymentStatus.Finished => MapFinished(payment, raw),
-            NowPaymentsPaymentStatus.Failed or NowPaymentsPaymentStatus.Refunded or NowPaymentsPaymentStatus.Expired
+            NowPaymentsPaymentStatus.Refunded when payment.IsReversal
+                => new GatewayPaymentStatus(GatewayPaymentState.Reversed, null, raw),
+            NowPaymentsPaymentStatus.Failed
+                => new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw)
+                {
+                    FailureReason = PaymentFailureReason.ProcessingError,
+                },
+            NowPaymentsPaymentStatus.Refunded or NowPaymentsPaymentStatus.Expired
                 => new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw),
             NowPaymentsPaymentStatus.Waiting
                 or NowPaymentsPaymentStatus.Confirming

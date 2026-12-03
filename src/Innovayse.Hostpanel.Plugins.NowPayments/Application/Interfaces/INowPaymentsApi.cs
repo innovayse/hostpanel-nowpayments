@@ -34,6 +34,16 @@ internal interface INowPaymentsApi
     Task CheckApiKeyAsync(CancellationToken ct);
 
     /// <summary>
+    /// Asks for the smallest payment NOWPayments takes in a coin, so an invoice below it can be refused before the payer
+    /// is sent to a page that cannot take it.
+    /// </summary>
+    /// <param name="coin">The coin code, as <see cref="NowPaymentsInvoiceOptions.PayCurrency"/> writes it.</param>
+    /// <param name="currency">The fiat currency the minimum is wanted in.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The minimum in <paramref name="currency"/>, or <see langword="null"/> when NOWPayments gave none.</returns>
+    Task<decimal?> GetMinimumAmountAsync(string coin, NowPaymentsCurrency currency, CancellationToken ct);
+
+    /// <summary>
     /// Reads a payment.
     /// </summary>
     /// <param name="paymentId">The NOWPayments payment id.</param>

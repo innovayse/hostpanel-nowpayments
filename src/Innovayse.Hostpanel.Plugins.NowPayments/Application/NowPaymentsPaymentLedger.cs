@@ -8,8 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Application;
 /// <summary>
 /// The payments this plugin knows about, kept in the host's plugin store under the order number. A verified
 /// notification writes here and the host's status poll reads here, because the SDK gives a callback no other way to
-/// reach a poll. A payment is kept as one line of text: the fields joined by semicolons, the amount with a dot and the
-/// time in round-trip form.
+/// reach a poll. A payment is kept as one line of text: the fields joined by semicolons, the amount with a dot, the
+/// time in round-trip form and a flag that tells a refund of a finished payment.
 /// </summary>
 internal sealed class NowPaymentsPaymentLedger
 {
@@ -26,7 +26,22 @@ internal sealed class NowPaymentsPaymentLedger
     /// <summary>
     /// The number of fields in the stored text.
     /// </summary>
-    private const int FieldCount = 6;
+    private const int FieldCount = 7;
+
+    /// <summary>
+    /// The number of fields entries written before the finished flag existed hold; they are read as not finished.
+    /// </summary>
+    private const int LegacyFieldCount = 6;
+
+    /// <summary>
+    /// The stored text of a true flag.
+    /// </summary>
+    private const string FlagSet = "1";
+
+    /// <summary>
+    /// The stored text of a false flag.
+    /// </summary>
+    private const string FlagClear = "0";
 
     /// <summary>
     /// The round-trip date and time format the update time is stored in.
@@ -101,12 +116,19 @@ internal sealed class NowPaymentsPaymentLedger
             }
 
             var kept = await FindAsync(payment.OrderId, ct);
-            if (!payment.Supersedes(kept) || payment == kept)
+            if (!payment.Supersedes(kept))
             {
                 return NowPaymentsRecordOutcome.Unchanged;
             }
 
-            await WriteAsync(key, text, ct);
+            // Compared after the history is carried, so a repeat of a refund report is still a repeat.
+            var carried = payment.CarryHistory(kept);
+            if (carried == kept)
+            {
+                return NowPaymentsRecordOutcome.Unchanged;
+            }
+
+            await WriteAsync(key, ToStoredText(carried), ct);
             return NowPaymentsRecordOutcome.Written;
         }
         catch (PluginStoreQuotaException)
@@ -172,7 +194,8 @@ internal sealed class NowPaymentsPaymentLedger
             payment.RawStatus,
             payment.PriceAmount?.ToString(CultureInfo.InvariantCulture),
             payment.PriceCurrency,
-            payment.UpdatedAt.ToString(RoundTripFormat, CultureInfo.InvariantCulture));
+            payment.UpdatedAt.ToString(RoundTripFormat, CultureInfo.InvariantCulture),
+            payment.WasFinished ? FlagSet : FlagClear);
     }
 
     /// <summary>
@@ -183,7 +206,15 @@ internal sealed class NowPaymentsPaymentLedger
     private static NowPaymentsPayment? FromStoredText(string? text)
     {
         var fields = text?.Split(FieldSeparator);
-        if (fields is null || fields.Length != FieldCount || !NowPaymentsPayment.IsStatusWord(fields[2]))
+        if (fields is null
+            || fields.Length is not (LegacyFieldCount or FieldCount)
+            || !NowPaymentsPayment.IsStatusWord(fields[2]))
+        {
+            return null;
+        }
+
+        var wasFinished = fields.Length == FieldCount && fields[6] == FlagSet;
+        if (fields.Length == FieldCount && !wasFinished && fields[6] != FlagClear)
         {
             return null;
         }
@@ -206,6 +237,6 @@ internal sealed class NowPaymentsPaymentLedger
         }
 
         var currency = fields[4].Length == 0 ? null : fields[4];
-        return new NowPaymentsPayment(fields[0], fields[1], fields[2], amount, currency, updatedAt);
+        return new NowPaymentsPayment(fields[0], fields[1], fields[2], amount, currency, updatedAt, wasFinished);
     }
 }

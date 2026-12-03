@@ -17,13 +17,18 @@ namespace Innovayse.Hostpanel.Plugins.NowPayments.Domain;
 /// The alphabetic code of the invoiced currency, or <see langword="null"/> when NOWPayments gave none.
 /// </param>
 /// <param name="UpdatedAt">When NOWPayments last changed the payment; orders two reports of the same order.</param>
+/// <param name="WasFinished">
+/// Whether the plugin saw this payment finished before the report it holds now. Only a refund report carries it: it is
+/// what tells a finished payment taken back from a payment that was never paid. NOWPayments does not send it.
+/// </param>
 internal sealed record NowPaymentsPayment(
     string OrderId,
     string PaymentId,
     string RawStatus,
     decimal? PriceAmount,
     string? PriceCurrency,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    bool WasFinished = false)
 {
     /// <summary>
     /// The longest status word accepted.
@@ -54,6 +59,25 @@ internal sealed record NowPaymentsPayment(
     public static bool IsStatusWord([NotNullWhen(true)] string? word)
     {
         return word is { Length: > 0 and <= MaxStatusWordLength } && word.All(c => c is (>= 'a' and <= 'z') or '_');
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether this payment is one that was paid and then refunded: a refund report that follows
+    /// a finished one. Only that is a reversal; a refund of a payment that never finished took back nothing the host
+    /// recorded.
+    /// </summary>
+    public bool IsReversal => Status == NowPaymentsPaymentStatus.Refunded && WasFinished;
+
+    /// <summary>
+    /// Works out what to keep when this report replaces another: a refund after a finished payment remembers that the
+    /// payment had finished, because the refund report itself says nothing about it.
+    /// </summary>
+    /// <param name="kept">The report kept so far, or <see langword="null"/> when there is none.</param>
+    /// <returns>This report, marked as a reversal when it refunds a payment that had finished.</returns>
+    public NowPaymentsPayment CarryHistory(NowPaymentsPayment? kept)
+    {
+        var finishedBefore = kept is not null && (kept.Status == NowPaymentsPaymentStatus.Finished || kept.WasFinished);
+        return Status == NowPaymentsPaymentStatus.Refunded && finishedBefore ? this with { WasFinished = true } : this;
     }
 
     /// <summary>

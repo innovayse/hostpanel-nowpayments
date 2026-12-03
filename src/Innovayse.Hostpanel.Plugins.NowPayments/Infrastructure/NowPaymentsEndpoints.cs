@@ -29,6 +29,18 @@ internal static class NowPaymentsEndpoints
     public const string AuthenticatedProbe = "/v1/merchant/coins";
 
     /// <summary>
+    /// Gets the path, with its query, that asks for the smallest payment of a coin.
+    /// </summary>
+    /// <param name="coin">The coin code, which the caller has checked is 2 to 20 lower-case letters or digits.</param>
+    /// <param name="fiat">The alphabetic code of the fiat currency the minimum is wanted in.</param>
+    /// <returns>The path and query.</returns>
+    public static string MinimumAmount(string coin, string fiat)
+    {
+        return $"/v1/min-amount?currency_from={Uri.EscapeDataString(coin)}&currency_to={Uri.EscapeDataString(coin)}"
+            + $"&fiat_equivalent={Uri.EscapeDataString(fiat.ToLowerInvariant())}";
+    }
+
+    /// <summary>
     /// Gets the host of an environment.
     /// </summary>
     /// <param name="mode">The environment.</param>

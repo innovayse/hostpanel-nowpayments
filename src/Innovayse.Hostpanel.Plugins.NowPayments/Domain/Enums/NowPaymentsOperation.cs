@@ -20,4 +20,9 @@ internal enum NowPaymentsOperation
     /// Checking that the API key is accepted.
     /// </summary>
     CheckApiKey = 3,
+
+    /// <summary>
+    /// Asking for the smallest payment of a coin.
+    /// </summary>
+    GetMinimumAmount = 4,
 }

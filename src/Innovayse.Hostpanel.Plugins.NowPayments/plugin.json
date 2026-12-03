@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "nowpayments",
   "name": "NOWPayments",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "author": "Innovayse",
   "description": "Crypto payments through NOWPayments hosted invoices, with IPN signature verification.",
   "type": "Payment",
@@ -12,8 +12,9 @@
   "icon": "assets/icon.png",
   "entryPoint": "Innovayse.Hostpanel.Plugins.NowPayments.Application.NowPaymentsPaymentGateway",
   "sdkVersion": "1.0",
+  "sdkPackageVersion": "3.19.0",
   "license": "Proprietary",
-  "minHostVersion": "0.10.0",
+  "minHostVersion": "0.12.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-nowpayments#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-nowpayments/issues",
@@ -104,6 +105,14 @@
       "description": "setting.feePaidByUser.help"
     },
     {
+      "key": "accept_any_currency",
+      "label": "setting.acceptAnyCurrency",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "setting.acceptAnyCurrency.help"
+    },
+    {
       "key": "pay_currency",
       "label": "setting.payCurrency",
       "type": "text",
@@ -125,6 +134,8 @@
       "setting.fixedRate.help": "Fixes the exchange rate when the invoice is created, so the amount of coins the payer owes does not move while they pay. Off leaves the choice to NOWPayments.",
       "setting.feePaidByUser": "Payer pays the fees",
       "setting.feePaidByUser.help": "Adds the network and conversion fees to what the payer owes, so you receive the full price. Off leaves the choice to NOWPayments.",
+      "setting.acceptAnyCurrency": "Accept every currency",
+      "setting.acceptAnyCurrency.help": "On offers NOWPayments for an invoice in any of the currencies listed above and prices it in that currency. Off keeps the one currency chosen here. The currency chosen above stays the default for an older host that does not state the invoice currency.",
       "setting.payCurrency": "Coin",
       "setting.payCurrency.help": "Optional. The one coin the payer may pay in, written as NOWPayments writes it, for example btc or usdttrc20. Empty lets the payer choose among the coins you enabled."
     },
@@ -141,6 +152,8 @@
       "setting.fixedRate.help": "Фиксирует курс при создании счёта, поэтому сумма в монетах не меняется, пока плательщик платит. Если выключено, решает NOWPayments.",
       "setting.feePaidByUser": "Комиссию платит плательщик",
       "setting.feePaidByUser.help": "Добавляет комиссии сети и конвертации к сумме к оплате, так что вы получаете полную цену. Если выключено, решает NOWPayments.",
+      "setting.acceptAnyCurrency": "Принимать любую валюту",
+      "setting.acceptAnyCurrency.help": "Если включено, NOWPayments предлагается для счёта в любой из перечисленных выше валют, и счёт выставляется в этой валюте. Если выключено, остаётся одна выбранная здесь валюта. Выбранная выше валюта остаётся основной для старого узла, который не сообщает валюту счёта.",
       "setting.payCurrency": "Монета",
       "setting.payCurrency.help": "Необязательно. Единственная монета, которой может платить плательщик, в написании NOWPayments, например btc или usdttrc20. Пусто: плательщик выбирает среди включённых вами монет."
     },
@@ -157,6 +170,8 @@
       "setting.fixedRate.help": "Հաշիվը ստեղծելիս ֆիքսում է փոխարժեքը, որպեսզի վճարման ընթացքում մետաղադրամների գումարը չփոխվի։ Անջատված լինելու դեպքում որոշում է NOWPayments-ը։",
       "setting.feePaidByUser": "Վճարողը վճարում է միջնորդավճարները",
       "setting.feePaidByUser.help": "Ցանցի և փոխարկման միջնորդավճարները ավելացնում է վճարողի գումարին, որպեսզի դուք ստանաք ամբողջ գինը։ Անջատված լինելու դեպքում որոշում է NOWPayments-ը։",
+      "setting.acceptAnyCurrency": "Ընդունել ցանկացած արժույթ",
+      "setting.acceptAnyCurrency.help": "Միացված լինելու դեպքում NOWPayments-ը առաջարկվում է վերը թվարկված ցանկացած արժույթով հաշվի համար, և հաշիվը դուրս է գրվում այդ արժույթով։ Անջատվածի դեպքում մնում է այստեղ ընտրված մեկ արժույթը։ Վերևում ընտրված արժույթը մնում է հիմնական՝ հին հանգույցի համար, որը հաշվի արժույթը չի հայտնում։",
       "setting.payCurrency": "Մետաղադրամ",
       "setting.payCurrency.help": "Ըստ ցանկության։ Միակ մետաղադրամը, որով վճարողը կարող է վճարել, գրված այնպես, ինչպես գրում է NOWPayments-ը, օրինակ btc կամ usdttrc20։ Դատարկ լինելու դեպքում վճարողն ընտրում է ձեր միացրած մետաղադրամներից։"
     }
