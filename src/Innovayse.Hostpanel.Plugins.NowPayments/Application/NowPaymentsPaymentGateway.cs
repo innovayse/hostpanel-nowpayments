@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Hostpanel.Sdk.Base;
@@ -211,13 +212,20 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Only the one currency the setting names is accepted. While the setting names a currency the plugin does not
+    /// Only the one currency the setting names is accepted, unless the <c>accept_any_currency</c> setting is on: then every
+    /// currency the plugin prices invoices in is accepted and an invoice is priced in its own currency. While the setting names a currency the plugin does not
     /// price invoices in, no currency is accepted, so the host does not offer the gateway for any invoice. Never
     /// throws.
     /// </remarks>
     public bool AcceptsCurrency(string currencyNumeric)
     {
-        return ConfiguredCurrency() is { } currency && currency.Numeric == currencyNumeric;
+        if (ConfiguredCurrency() is not { } currency)
+        {
+            return false;
+        }
+
+        return currency.Numeric == currencyNumeric
+            || (AcceptsAnyCurrency() && NowPaymentsCurrencies.FromNumeric(currencyNumeric) is not null);
     }
 
     /// <inheritdoc/>
@@ -241,11 +249,15 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         }
 
         var mode = ConfiguredMode();
-        var invoice = await CreateClient(mode).CreateInvoiceAsync(
+        var currency = InvoiceCurrency(instruction);
+        var options = ConfiguredInvoiceOptions();
+        var client = CreateClient(mode);
+        await RefuseBelowMinimumAsync(client, instruction, currency, options, ct);
+        var invoice = await client.CreateInvoiceAsync(
             instruction,
-            RequireCurrency(),
+            currency,
             NowPaymentsCallbackUrls.For(instruction.CallbackBaseUrl, returnUri, PluginId, WebhookRoute),
-            ConfiguredInvoiceOptions(),
+            options,
             ct);
 
         // The payer is sent to whatever address NOWPayments names; only the invoice host of this environment may be
@@ -257,6 +269,89 @@ public sealed class NowPaymentsPaymentGateway : PaymentGatewayBase, IPaymentPlug
         }
 
         return new PaymentSession(instruction.OrderNumber, invoice.Url);
+    }
+
+    /// <summary>
+    /// Refuses an invoice that is below the smallest payment of the one coin the merchant allows, so the payer is not
+    /// sent to a page that cannot take it. The check needs a fixed coin (<c>pay_currency</c>): with a free choice the
+    /// minimum depends on the coin the payer picks later, which the plugin cannot know. The lookup is advisory: when
+    /// NOWPayments cannot answer it, the invoice is created anyway, because NOWPayments checks the amount itself.
+    /// </summary>
+    /// <param name="client">The client for the current settings.</param>
+    /// <param name="instruction">The payment to start.</param>
+    /// <param name="currency">The currency the invoice is priced in.</param>
+    /// <param name="options">The invoice options; <see cref="NowPaymentsInvoiceOptions.PayCurrency"/> is the coin.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the invoice is allowed to be created.</returns>
+    /// <exception cref="InvalidOperationException">The amount is below the minimum of the coin.</exception>
+    private async Task RefuseBelowMinimumAsync(
+        INowPaymentsApi client,
+        PaymentInstruction instruction,
+        NowPaymentsCurrency currency,
+        NowPaymentsInvoiceOptions options,
+        CancellationToken ct)
+    {
+        if (options.PayCurrency is null)
+        {
+            return;
+        }
+
+        decimal? minimum;
+        try
+        {
+            minimum = await client.GetMinimumAmountAsync(options.PayCurrency, currency, ct);
+        }
+        catch (NowPaymentsApiException ex)
+        {
+            Logger.LogWarning(
+                "The minimum payment of {Coin} could not be read ({Kind}), so the amount of order {OrderId} was not "
+                + "checked against it",
+                options.PayCurrency,
+                ex.Kind,
+                instruction.OrderNumber);
+            return;
+        }
+
+        if (minimum is { } floor && NowPaymentsCurrencies.ToAmount(instruction.AmountMinor, currency) < floor)
+        {
+            throw new InvalidOperationException(
+                $"NOWPayments: the amount is below the smallest payment of '{options.PayCurrency}', which is "
+                + $"{floor.ToString(CultureInfo.InvariantCulture)} {currency.Alpha}.");
+        }
+    }
+
+    /// <summary>
+    /// Finds the currency an invoice is priced in: the one the host states for it, which the plugin must accept, or the
+    /// configured one when the host states none (an older host).
+    /// </summary>
+    /// <param name="instruction">The payment to start.</param>
+    /// <returns>The currency.</returns>
+    /// <exception cref="ArgumentException">The host stated a currency the plugin does not accept.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The host stated none and the currency setting names one the plugin does not price invoices in.
+    /// </exception>
+    private NowPaymentsCurrency InvoiceCurrency(PaymentInstruction instruction)
+    {
+        if (instruction.Currency is null)
+        {
+            return RequireCurrency();
+        }
+
+        var accepted = AcceptsCurrency(instruction.Currency)
+            ? NowPaymentsCurrencies.FromNumeric(instruction.Currency)
+            : null;
+        return accepted
+            ?? throw new ArgumentException("The invoice currency is not one this plugin accepts.", nameof(instruction));
+    }
+
+    /// <summary>
+    /// Reads the <c>accept_any_currency</c> setting without ever throwing, because the host asks about currencies while
+    /// listing gateways: a value that is not <c>true</c> counts as off.
+    /// </summary>
+    /// <returns><see langword="true"/> when the setting is the word <c>true</c>.</returns>
+    private bool AcceptsAnyCurrency()
+    {
+        return bool.TryParse(GetConfig(NowPaymentsConfigKeys.AcceptAnyCurrency)?.Trim(), out var flag) && flag;
     }
 
     /// <inheritdoc/>

@@ -11,7 +11,7 @@ the panel with a signed IPN notification, which the plugin verifies before it tr
 plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `nowpayments`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -31,12 +31,16 @@ Status mapping to the SDK:
 | `finished` | **Paid**, with the payment id as transaction id and the invoiced amount and currency, which the host compares with the invoice. A finished payment whose amount or currency cannot be read, or whose amount is not a whole number of minor units (it is never rounded), stays pending. The raw status the host sees is the name of the status the plugin read (for example `PartiallyPaid`), and `Unknown` for a word it does not know. |
 | `waiting`, `confirming`, `confirmed`, `sending` | Pending |
 | `partially_paid` | Pending, **never paid**: the payer sent less than the price and only a person can settle that in the NOWPayments dashboard. The notification is logged as a warning that names the order and the payment, so the merchant gets a signal. |
-| `failed`, `expired`, `refunded` | Declined |
+| `refunded` after a `finished` payment | **Reversed**: the payment was paid and then taken back, so the host reverses it and reopens the invoice. The plugin keeps in the store that the payment had finished, because the refund report does not say so. |
+| `failed` | Declined, with the reason `ProcessingError` |
+| `expired`, `refunded` of a payment that never finished | Declined |
 | anything else | Pending: an unknown status can never count as paid |
 
 The raw status the host sees is the name of the status the plugin read, with two exceptions that are the plugin's own
 words and not NOWPayments statuses: `awaiting-notification` for an order no notification has arrived for, and
 `not-found` for a payment id NOWPayments does not know.
+
+Minimum amount: with a fixed coin (`pay_currency`) the plugin asks `GET /v1/min-amount` before it creates the invoice and refuses an amount below the coin's smallest payment. Without a fixed coin the minimum depends on the coin the payer picks, so nothing is checked. If NOWPayments cannot answer, the invoice is created anyway.
 
 Amounts: the host's minor units are converted into the decimal `price_amount`, and back, with `PluginMoney` of the SDK, which knows the ISO 4217 minor unit of each currency. The
 payer pays in crypto, but the invoice, the paid amount the host checks and the numeric currency code are all in the fiat
@@ -61,6 +65,7 @@ Configured on the Integrations page after installing the plugin.
 | `currency` | select (23 fiat currencies) | yes | The one fiat currency invoices are priced in. The host offers NOWPayments only for invoices in this currency. A currency this plugin does not offer makes it accept no currency, so the host does not offer it at all, and a payment is refused with a message that names the setting. |
 | `fixed_rate` | boolean, default `false` | no | Sends `is_fixed_rate` with every invoice, so the amount of coins the payer owes is fixed when the invoice is created. Off sends nothing and leaves the choice to NOWPayments. A value other than `true` or `false` is refused. |
 | `fee_paid_by_user` | boolean, default `false` | no | Sends `is_fee_paid_by_user`, so the network and conversion fees are added to what the payer owes and the merchant receives the full price. Off sends nothing. A value other than `true` or `false` is refused. |
+| `accept_any_currency` | boolean, default `false` | no | On offers the gateway for an invoice in any of the 23 currencies and prices the NOWPayments invoice in the currency the host states (`PaymentInstruction.Currency`); off keeps the one `currency`. A value other than `true` offers the one currency only. Needs a host of 0.12.0 or later, which is the minimum host of this plugin. |
 | `pay_currency` | text | no | Sends `pay_currency`, the one coin the payer may pay in, written as NOWPayments writes it (for example `btc` or `usdttrc20`; upper case is lowered). Empty lets the payer choose among the coins enabled in the account. A value that is not 2 to 20 letters or digits is refused; whether the coin is enabled is checked by NOWPayments when the invoice is created. |
 
 Use sandbox keys while the switch is on and live keys with it off; NOWPayments issues separate accounts for each.
@@ -200,6 +205,8 @@ Confirm it with a sandbox account before going live:
 - `GET /v1/merchant/coins` answers `200` for a good API key and `401` or `403` for a bad one; the plugin's Test Connection
   depends on it.
 - The notification address built from the return address is reachable by NOWPayments from the internet.
+- `GET /v1/min-amount?currency_from=<coin>&currency_to=<coin>&fiat_equivalent=<fiat>` answers `fiat_equivalent` with the smallest payment of the coin in that fiat currency. The plugin reads only that field and ignores the answer when it cannot read it, so a different shape never blocks an invoice.
+- A `refunded` report always follows the payer's money being returned, so a refund after `finished` is a reversal.
 - `POST /v1/invoice` accepts `is_fixed_rate`, `is_fee_paid_by_user` and `pay_currency` as the vendor's API documentation lists them, and refuses a coin the merchant has not enabled with an error the plugin raises as a refusal.
 
 ## Brand assets

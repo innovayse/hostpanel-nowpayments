@@ -39,4 +39,10 @@ internal static class NowPaymentsConfigKeys
     /// The one coin the payer may pay in, as NOWPayments writes it (for example <c>btc</c>); empty lets the payer choose.
     /// </summary>
     public const string PayCurrency = "pay_currency";
+
+    /// <summary>
+    /// Whether invoices in any currency the plugin offers are accepted, each priced in its own currency, and not only
+    /// in the one the <see cref="Currency"/> setting names; <c>true</c> or <c>false</c>, off when empty.
+    /// </summary>
+    public const string AcceptAnyCurrency = "accept_any_currency";
 }

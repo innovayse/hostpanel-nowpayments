@@ -79,6 +79,15 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
+    /// The manifest names the SDK package release the plugin is built on, which is the one pinned in the build.
+    /// </summary>
+    [Fact]
+    public void Manifest_NamesTheSdkPackageRelease()
+    {
+        Assert.Equal("3.19.0", Load().SdkPackageVersion);
+    }
+
+    /// <summary>
     /// The plugin compiles against the SDK major the host requires.
     /// </summary>
     [Fact]
@@ -155,6 +164,7 @@ public sealed class PluginManifestTests
             NowPaymentsConfigKeys.FixedRate,
             NowPaymentsConfigKeys.FeePaidByUser,
             NowPaymentsConfigKeys.PayCurrency,
+            NowPaymentsConfigKeys.AcceptAnyCurrency,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

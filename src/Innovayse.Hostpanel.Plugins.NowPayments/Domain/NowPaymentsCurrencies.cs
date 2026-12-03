@@ -65,6 +65,16 @@ internal static class NowPaymentsCurrencies
     }
 
     /// <summary>
+    /// Finds a currency by the ISO 4217 numeric code the host uses.
+    /// </summary>
+    /// <param name="numeric">The three-digit code; may be <see langword="null"/>.</param>
+    /// <returns>The currency, or <see langword="null"/> when it is not offered.</returns>
+    public static NowPaymentsCurrency? FromNumeric(string? numeric)
+    {
+        return All.FirstOrDefault(c => string.Equals(c.Numeric, numeric, StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Writes an amount in minor units as the decimal amount NOWPayments takes as <c>price_amount</c>, with the digits of
     /// the currency's minor unit from <see cref="PluginMoney"/>.
     /// </summary>
