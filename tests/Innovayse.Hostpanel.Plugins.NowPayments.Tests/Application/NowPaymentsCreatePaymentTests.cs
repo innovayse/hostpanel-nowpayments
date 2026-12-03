@@ -262,11 +262,12 @@ public sealed class NowPaymentsCreatePaymentTests
                 [NowPaymentsConfigKeys.FeePaidByUser] = "TRUE",
                 [NowPaymentsConfigKeys.PayCurrency] = " USDTTRC20 ",
             });
+        harness.Handler.Reply(HttpMethod.Get, "/v1/min-amount", HttpStatusCode.OK, "{\"fiat_equivalent\":1}");
         harness.Handler.Reply(HttpMethod.Post, InvoicePath, HttpStatusCode.OK, NowPaymentsSamples.Invoice);
 
         await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
 
-        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single(r => r.Method == HttpMethod.Post).Body);
         Assert.True(body.RootElement.GetProperty("is_fixed_rate").GetBoolean());
         Assert.True(body.RootElement.GetProperty("is_fee_paid_by_user").GetBoolean());
         Assert.Equal("usdttrc20", body.RootElement.GetProperty("pay_currency").GetString());

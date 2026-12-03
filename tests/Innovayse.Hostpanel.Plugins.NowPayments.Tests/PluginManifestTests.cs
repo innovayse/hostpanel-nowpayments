@@ -164,6 +164,7 @@ public sealed class PluginManifestTests
             NowPaymentsConfigKeys.FixedRate,
             NowPaymentsConfigKeys.FeePaidByUser,
             NowPaymentsConfigKeys.PayCurrency,
+            NowPaymentsConfigKeys.AcceptAnyCurrency,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);
